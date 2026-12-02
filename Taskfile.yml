@@ -17,9 +17,9 @@ tasks:
       - docker compose exec -T ollama ollama pull llama3.2:3b
 
   seed:
-    desc: Seed the Neo4j graph with the initial governance dataset
+    desc: Seed the Neo4j graph with a sample Java repository
     cmds:
-      - docker exec -i kg-neo4j cypher-shell -u "$NEO4J_USER" -p "$NEO4J_PASSWORD" < init/01_governance_kg.cypher
+      - docker exec -i kg-neo4j cypher-shell -u "$NEO4J_USER" -p "$NEO4J_PASSWORD" < init/01_java_source_kg.cypher
 
   down:
     desc: Stop and remove the Docker Compose environment

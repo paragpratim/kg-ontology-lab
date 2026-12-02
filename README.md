@@ -9,10 +9,18 @@ Local Docker environment for experimenting with Neo4j, OWL/RDF ontologies (`n10s
    The initial download requires internet access and several GB of disk space.
 2. Open **Neo4j Browser**: http://localhost:7474
 3. Open **JupyterLab**: http://localhost:8888
-4. Seed the initial graph:
+4. Seed the sample Java repository graph:
    `task seed`
 
 The project reads credentials from the local `.env` file, so keep `NEO4J_USER` and `NEO4J_PASSWORD` there instead of hardcoding them in the docs.
+
+## Java source ontology
+
+See the [Java source ontology documentation](ontologies/java-source.readme.md).
+The seed creates a fictional repository using matching labels, properties, and
+relationships. It writes Neo4j nodes directly; it does not import the ontology.
+Running it again reuses the sample nodes and relationships. Existing governance
+data from the old seed is not removed.
 
 ## Local LLM API
 
@@ -42,6 +50,6 @@ without GPU acceleration, so inference may be slow.
 ## Task Commands
 - `task up` - start the services, wait until healthy, and download the default LLM if missing
 - `task llm-pull` - download the default LLM if missing (Ollama must be running)
-- `task seed` - load the initial governance graph into Neo4j
+- `task seed` - load the sample Java repository graph into Neo4j
 - `task down` - stop and remove containers and networks
 - `task clean` - remove containers, images, volumes, and generated Neo4j/Jupyter artifacts

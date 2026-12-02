@@ -1,0 +1,96 @@
+@prefix java: <https://example.org/kg-ontology-lab/java#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<https://example.org/kg-ontology-lab/java> a owl:Ontology ;
+    rdfs:label "Java source repository ontology" ;
+    rdfs:comment "A small vocabulary for describing Java source code and its relationships." .
+
+java:Repository a owl:Class ;
+    rdfs:label "Repository" .
+
+java:SourceFile a owl:Class ;
+    rdfs:label "Java source file" .
+
+java:Package a owl:Class ;
+    rdfs:label "Java package" .
+
+java:Type a owl:Class ;
+    rdfs:label "Java type" .
+
+java:Class a owl:Class ;
+    rdfs:subClassOf java:Type ;
+    rdfs:label "Java class" .
+
+java:Interface a owl:Class ;
+    rdfs:subClassOf java:Type ;
+    rdfs:label "Java interface" .
+
+java:Method a owl:Class ;
+    rdfs:label "Java method" .
+
+java:Field a owl:Class ;
+    rdfs:label "Java field" .
+
+java:containsFile a owl:ObjectProperty ;
+    rdfs:domain java:Repository ;
+    rdfs:range java:SourceFile ;
+    rdfs:label "contains file" .
+
+java:declaresType a owl:ObjectProperty ;
+    rdfs:domain java:SourceFile ;
+    rdfs:range java:Type ;
+    rdfs:label "declares type" .
+
+java:inPackage a owl:ObjectProperty ;
+    rdfs:domain java:Type ;
+    rdfs:range java:Package ;
+    rdfs:label "in package" .
+
+java:hasMethod a owl:ObjectProperty ;
+    rdfs:domain java:Type ;
+    rdfs:range java:Method ;
+    rdfs:label "has method" .
+
+java:hasField a owl:ObjectProperty ;
+    rdfs:domain java:Type ;
+    rdfs:range java:Field ;
+    rdfs:label "has field" .
+
+java:extendsType a owl:ObjectProperty ;
+    rdfs:domain java:Type ;
+    rdfs:range java:Type ;
+    rdfs:label "extends type" ;
+    rdfs:comment "A class extends a class, or an interface extends an interface." .
+
+java:implementsInterface a owl:ObjectProperty ;
+    rdfs:domain java:Class ;
+    rdfs:range java:Interface ;
+    rdfs:label "implements interface" .
+
+java:calls a owl:ObjectProperty ;
+    rdfs:domain java:Method ;
+    rdfs:range java:Method ;
+    rdfs:label "calls method" ;
+    rdfs:comment "A method contains a call to another method." .
+
+java:name a owl:DatatypeProperty ;
+    rdfs:range xsd:string ;
+    rdfs:label "name" .
+
+java:qualifiedName a owl:DatatypeProperty ;
+    rdfs:range xsd:string ;
+    rdfs:label "qualified name" ;
+    rdfs:comment "The fully qualified name of a package or type." .
+
+java:path a owl:DatatypeProperty ;
+    rdfs:domain java:SourceFile ;
+    rdfs:range xsd:string ;
+    rdfs:label "repository-relative path" .
+
+java:signature a owl:DatatypeProperty ;
+    rdfs:domain java:Method ;
+    rdfs:range xsd:string ;
+    rdfs:label "method signature" ;
+    rdfs:comment "The method name and parameter types, used to distinguish overloads within a type." .
