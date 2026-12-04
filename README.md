@@ -1,6 +1,6 @@
 # Knowledge Graph & Ontology Lab
 
-Local Docker environment for experimenting with Neo4j, OWL/RDF ontologies (`n10s`), graph workflows, and local LLMs.
+Local Docker environment for experimenting with RDF using Apache Jena Fuseki, Neo4j, graph workflows, and local LLMs.
 
 ## Quick Start
 1. Copy the example environment variables into a `.env` file if needed, then start containers:
@@ -9,7 +9,8 @@ Local Docker environment for experimenting with Neo4j, OWL/RDF ontologies (`n10s
    The initial download requires internet access and several GB of disk space.
 2. Open **Neo4j Browser**: http://localhost:7474
 3. Open **JupyterLab**: http://localhost:8888
-4. Seed the sample Java repository graph:
+4. Open **Fuseki**: http://localhost:3030
+5. Optionally seed the sample Java repository property graph in Neo4j:
    `task seed`
 
 The project reads credentials from the local `.env` file, so keep `NEO4J_USER` and `NEO4J_PASSWORD` there instead of hardcoding them in the docs.
@@ -21,6 +22,38 @@ The seed creates a fictional repository using matching labels, properties, and
 relationships. It writes Neo4j nodes directly; it does not import the ontology.
 Running it again reuses the sample nodes and relationships. Existing governance
 data from the old seed is not removed.
+
+## RDF with Fuseki
+
+Fuseki starts with a persistent, initially empty `codegraph` dataset. The web
+UI is at http://localhost:3030, and the SPARQL query endpoint is
+`http://localhost:3030/codegraph/query` (or
+`http://fuseki:3030/codegraph/query` from the Compose network). Other
+applications can use the dataset's update and Graph Store HTTP endpoints.
+
+To load the Java ontology into the default graph:
+
+```sh
+curl --fail-with-body -X POST \
+  -H 'Content-Type: text/turtle' \
+  --data-binary @ontologies/java-source.ttl \
+  'http://localhost:3030/codegraph/data?default'
+```
+
+In the Fuseki UI, select `codegraph` and run, for example:
+
+```sparql
+SELECT ?subject ?predicate ?object
+WHERE { ?subject ?predicate ?object }
+LIMIT 25
+```
+
+Fuseki and Neo4j are separate stores: `task seed` only writes to Neo4j. The
+ontology is not automatically loaded into Fuseki, and no RDF source-code scan
+or visualization is included yet. Fuseki data persists across `task down`;
+`task clean` removes its volume. The host port is bound to loopback. Dataset
+queries and updates are unauthenticated, so only connect trusted containers to
+the Compose network and do not expose this lab configuration publicly.
 
 ## Local LLM API
 
@@ -52,4 +85,4 @@ without GPU acceleration, so inference may be slow.
 - `task llm-pull` - download the default LLM if missing (Ollama must be running)
 - `task seed` - load the sample Java repository graph into Neo4j
 - `task down` - stop and remove containers and networks
-- `task clean` - remove containers, images, volumes, and generated Neo4j/Jupyter artifacts
+- `task clean` - remove containers, images, volumes (including Fuseki data and LLM models), and generated Neo4j/Jupyter artifacts

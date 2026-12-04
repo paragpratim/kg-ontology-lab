@@ -83,6 +83,7 @@ the relevant facts have been populated.
 The ontology is mounted into Neo4j at
 `/var/lib/neo4j/import/ontologies/java-source.ttl` and into Jupyter at
 `/home/jovyan/ontologies/java-source.ttl`. It is not automatically imported.
+See the [Fuseki instructions](../README.md#rdf-with-fuseki) for loading it as RDF.
 Run `task seed` from the project root to create the fictional graph in
 [`init/01_java_source_kg.cypher`](../init/01_java_source_kg.cypher). This
 creates Neo4j property graph nodes directly using the vocabulary's local names;

@@ -1,4 +1,17 @@
 services:
+  fuseki:
+    build: ./fuseki
+    ports:
+      - "127.0.0.1:3030:3030"
+    volumes:
+      - fuseki_data:/fuseki
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--get", "--data-urlencode", "query=ASK {}", "http://localhost:3030/codegraph/query"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
   ollama:
     image: ollama/ollama:latest
     ports:
@@ -63,3 +76,4 @@ services:
 
 volumes:
   ollama_data:
+  fuseki_data:

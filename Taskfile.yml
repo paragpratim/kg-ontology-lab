@@ -27,7 +27,7 @@ tasks:
       - docker compose down --remove-orphans
 
   clean:
-    desc: Remove containers, images, volumes (including LLM models), and generated artifacts
+    desc: Remove containers, images, volumes (including Fuseki data and LLM models), and generated artifacts
     cmds:
       - docker compose down --rmi all --volumes --remove-orphans
       - rm -rf neo4j_data neo4j_logs import
