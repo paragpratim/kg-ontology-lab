@@ -4,8 +4,14 @@ tasks:
   up:
     desc: Start the environment and make the default LLM available
     cmds:
+      - task: build
       - docker compose up -d --build --wait --wait-timeout 900
       - task: llm-pull
+
+  build:
+    desc: Test and build the Java application JAR locally
+    cmds:
+      - mvn -B -f ontology-app/pom.xml package
 
   llm-pull:
     desc: Download the default local LLM if it is missing

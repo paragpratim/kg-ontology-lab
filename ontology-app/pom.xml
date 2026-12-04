@@ -14,6 +14,7 @@
     <name>Java Codegraph</name>
     <properties>
         <java.version>25</java.version>
+        <byte-buddy.version>1.17.5</byte-buddy.version>
         <spring-ai.version>1.0.3</spring-ai.version>
         <jena.version>5.5.0</jena.version>
         <javaparser.version>3.27.1</javaparser.version>

@@ -3,13 +3,14 @@
 Local Docker environment for experimenting with RDF using Apache Jena Fuseki, graph workflows, and local LLMs.
 
 ## Quick Start
-1. Start the containers:
+1. Install Java 25 and Maven, and ensure Maven uses Java 25 (`mvn -version`).
+2. Build the Java application and start the containers:
    `task up`
    This waits for the services and downloads `llama3.2:3b` if it is missing.
    The initial download requires internet access and several GB of disk space.
-2. Open **Fuseki**: http://localhost:3030
-3. Open **Java application API**: http://localhost:8080/swagger-ui/index.html
-4. Open **MCP Inspector**: http://localhost:6274
+3. Open **Fuseki**: http://localhost:3030
+4. Open **Java application API**: http://localhost:8080/swagger-ui/index.html
+5. Open **MCP Inspector**: http://localhost:6274
 
 ## Java source ontology
 
@@ -49,17 +50,20 @@ the Compose network and do not expose this lab configuration publicly.
 ## Java scanner and MCP server
 
 The Spring Boot / Spring AI application scans public HTTPS Git repositories and
-provides an MCP tool for reading the resulting graph. It requires Java 25,
-Maven, and a running Fuseki `codegraph` dataset when running outside Docker.
+provides an MCP tool for reading the resulting graph. Building it requires
+Java 25 and Maven; running it locally also requires a Fuseki `codegraph` dataset.
 
 The application lives in `ontology-app/`. Its Java packages separate the REST
 API (`api`), repository scanning (`scan`), RDF/Fuseki access (`graph`), and
 MCP tools (`mcp`).
 
-`task up` builds and starts the application, waits for Fuseki and the API to
-be ready, and exposes the API and MCP server at `http://localhost:8080`. The
-container connects to `http://fuseki:3030/codegraph`. Run `task up` again
-after changing the Java source to rebuild the image.
+`task build` runs the tests and packages the application locally into
+`ontology-app/target/`. `task up` runs this build first, then builds and starts the
+containers, waits for Fuseki and the API to be ready, and exposes the API and
+MCP server at `http://localhost:8080`. The Docker image only copies the
+resulting JAR; it does not run Maven. The container connects to
+`http://fuseki:3030/codegraph`. Run `task up` again after changing the Java
+source to rebuild the JAR and image.
 
 To run it locally for development instead, stop the Compose `ontology-app`
 service, start Fuseki, and run:
@@ -171,6 +175,7 @@ without GPU acceleration, so inference may be slow.
 
 ## Task Commands
 - `task up` - start the services, wait until healthy, and download the default LLM if missing
+- `task build` - test and package the Java application locally
 - `task llm-pull` - download the default LLM if missing (Ollama must be running)
 - `task down` - stop and remove containers and networks
 - `task clean` - remove containers, images, and volumes (including Fuseki data and LLM models)
