@@ -2,3 +2,9 @@ neo4j_data/
 neo4j_logs/
 .ipynb_checkpoints/
 .env
+
+# IDEA
+.idea/
+
+# VS Code
+.vscode/
