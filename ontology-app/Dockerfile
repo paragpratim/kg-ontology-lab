@@ -1,6 +1,5 @@
-FROM eclipse-temurin:25-jre-jammy
+FROM gcr.io/distroless/java25-debian13:nonroot
 WORKDIR /app
 COPY target/java-codegraph-*.jar app.jar
-USER 10001:10001
 EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "app.jar"]
+CMD ["app.jar"]

@@ -19,7 +19,7 @@ services:
       fuseki:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080; printf \"GET /v3/api-docs HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3; read -r status <&3; [[ \"$$status\" == \"HTTP/1.1 200 \"* ]]'"]
+      test: ["CMD", "java", "-Dloader.main=org.fusadora.codegraph.HealthCheck", "-cp", "/app/app.jar", "org.springframework.boot.loader.launch.PropertiesLauncher"]
       interval: 10s
       timeout: 10s
       retries: 5

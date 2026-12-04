@@ -61,7 +61,8 @@ MCP tools (`mcp`).
 `ontology-app/target/`. `task up` runs this build first, then builds and starts the
 containers, waits for Fuseki and the API to be ready, and exposes the API and
 MCP server at `http://localhost:8080`. The Docker image only copies the
-resulting JAR; it does not run Maven. The container connects to
+resulting JAR into a non-root Java 25 distroless runtime; it does not run Maven
+or include a shell. The container connects to
 `http://fuseki:3030/codegraph`. Run `task up` again after changing the Java
 source to rebuild the JAR and image.
 
