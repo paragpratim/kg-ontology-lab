@@ -80,13 +80,8 @@ the relevant facts have been populated.
 
 ## Use and limitations
 
-The ontology is mounted into Neo4j at
-`/var/lib/neo4j/import/ontologies/java-source.ttl`. It is not automatically imported.
-See the [Fuseki instructions](../README.md#rdf-with-fuseki) for loading it as RDF.
-Run `task seed` from the project root to create the fictional graph in
-[`init/01_java_source_kg.cypher`](../init/01_java_source_kg.cypher). This
-creates Neo4j property graph nodes directly using the vocabulary's local names;
-it does not import RDF or enforce the ontology.
+The ontology is not automatically imported into Fuseki. See the
+[Fuseki instructions](../README.md#rdf-with-fuseki) for loading it as RDF.
 
 OWL domain and range statements support inference, not strict validation of
 extracted data. For example, `extendsType` describes intended Java usage but

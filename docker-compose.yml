@@ -1,4 +1,30 @@
 services:
+  mcp-inspector:
+    image: ghcr.io/modelcontextprotocol/inspector:2.17.0
+    command: ["--web", "--transport", "sse", "--server-url", "http://ontology-app:8080/sse"]
+    ports:
+      - "127.0.0.1:6274:6274"
+    depends_on:
+      ontology-app:
+        condition: service_healthy
+
+  ontology-app:
+    build: ./ontology-app
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      SERVER_ADDRESS: 0.0.0.0
+      FUSEKI_DATASET_URL: http://fuseki:3030/codegraph
+    depends_on:
+      fuseki:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--output", "/dev/null", "http://localhost:8080/v3/api-docs"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
   fuseki:
     build: ./fuseki
     ports:
@@ -24,29 +50,6 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
-
-  neo4j:
-    image: neo4j:5.26-community
-    container_name: kg-neo4j
-    ports:
-      - "7474:7474" # Neo4j Browser UI
-      - "7687:7687" # Bolt protocol (Integration)
-    environment:
-      - NEO4J_AUTH=${NEO4J_USER}/${NEO4J_PASSWORD}
-      - NEO4J_PLUGINS=["apoc", "n10s"]
-      - NEO4J_dbms_security_procedures_unrestricted=apoc.*,n10s.*
-      - NEO4J_dbms_security_procedures_allowlist=apoc.*,n10s.*
-    volumes:
-      - ./neo4j_data:/data
-      - ./neo4j_logs:/logs
-      - ./import:/var/lib/neo4j/import
-      - ./ontologies:/var/lib/neo4j/import/ontologies
-    healthcheck:
-      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:7474 || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 120s
 
 volumes:
   ollama_data:

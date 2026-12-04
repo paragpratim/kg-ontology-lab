@@ -1,26 +1,19 @@
 # Knowledge Graph & Ontology Lab
 
-Local Docker environment for experimenting with RDF using Apache Jena Fuseki, Neo4j, graph workflows, and local LLMs.
+Local Docker environment for experimenting with RDF using Apache Jena Fuseki, graph workflows, and local LLMs.
 
 ## Quick Start
-1. Copy the example environment variables into a `.env` file if needed, then start containers:
+1. Start the containers:
    `task up`
    This waits for the services and downloads `llama3.2:3b` if it is missing.
    The initial download requires internet access and several GB of disk space.
-2. Open **Neo4j Browser**: http://localhost:7474
-3. Open **Fuseki**: http://localhost:3030
-4. Optionally seed the sample Java repository property graph in Neo4j:
-   `task seed`
-
-The project reads credentials from the local `.env` file, so keep `NEO4J_USER` and `NEO4J_PASSWORD` there instead of hardcoding them in the docs.
+2. Open **Fuseki**: http://localhost:3030
+3. Open **Java application API**: http://localhost:8080/swagger-ui/index.html
+4. Open **MCP Inspector**: http://localhost:6274
 
 ## Java source ontology
 
 See the [Java source ontology documentation](ontologies/java-source.readme.md).
-The seed creates a fictional repository using matching labels, properties, and
-relationships. It writes Neo4j nodes directly; it does not import the ontology.
-Running it again reuses the sample nodes and relationships. Existing governance
-data from the old seed is not removed.
 
 ## RDF with Fuseki
 
@@ -47,8 +40,7 @@ WHERE { ?subject ?predicate ?object }
 LIMIT 25
 ```
 
-Fuseki and Neo4j are separate stores: `task seed` only writes to Neo4j. The
-ontology is not automatically loaded into Fuseki. The scanner below stores
+The ontology is not automatically loaded into Fuseki. The scanner below stores
 repository data in named graphs; it does not load the ontology itself. Fuseki data persists across `task down`;
 `task clean` removes its volume. The host port is bound to loopback. Dataset
 queries and updates are unauthenticated, so only connect trusted containers to
@@ -58,18 +50,27 @@ the Compose network and do not expose this lab configuration publicly.
 
 The Spring Boot / Spring AI application scans public HTTPS Git repositories and
 provides an MCP tool for reading the resulting graph. It requires Java 25,
-Maven, and a running Fuseki `codegraph` dataset.
+Maven, and a running Fuseki `codegraph` dataset when running outside Docker.
 
 The application lives in `ontology-app/`. Its Java packages separate the REST
 API (`api`), repository scanning (`scan`), RDF/Fuseki access (`graph`), and
 MCP tools (`mcp`).
 
+`task up` builds and starts the application, waits for Fuseki and the API to
+be ready, and exposes the API and MCP server at `http://localhost:8080`. The
+container connects to `http://fuseki:3030/codegraph`. Run `task up` again
+after changing the Java source to rebuild the image.
+
+To run it locally for development instead, stop the Compose `ontology-app`
+service, start Fuseki, and run:
+
 ```sh
+docker compose stop ontology-app
 docker compose up -d --wait fuseki
 mvn -f ontology-app/pom.xml spring-boot:run
 ```
 
-By default the application binds to `127.0.0.1:8080` and connects to
+When run locally, it binds to `127.0.0.1:8080` and connects to
 `http://localhost:3030/codegraph`. Set `FUSEKI_DATASET_URL` to use another
 dataset. Submit a scan using the repository's HTTPS clone URL:
 
@@ -101,8 +102,7 @@ Graphs created with the former `https://example.org/` namespace are not
 automatically migrated or removed: even a scan of the same repository creates
 a new graph URI. Re-scan repositories and load the updated ontology as needed;
 the old graphs and ontology triples remain until explicitly migrated or removed.
-The MCP tool queries the new vocabulary only. The Neo4j sample seed uses
-separate example instance identifiers and is unchanged.
+The MCP tool queries the new vocabulary only.
 
 The scanner models files, packages, declared classes, interfaces, other types,
 methods and fields using `ontologies/java-source.ttl`. It records resolvable
@@ -117,6 +117,13 @@ The MCP server uses SSE at `http://localhost:8080/sse` (messages are sent to
 `/mcp/message`). Configure an MCP client that supports the HTTP/SSE transport
 to connect to that URL. Its initial `listJavaTypes` tool accepts an integer
 `limit` from 1 to 100 and returns each type's graph, qualified name and kind.
+The MCP Inspector at http://localhost:6274 is configured to connect over SSE
+to `http://ontology-app:8080/sse` inside the Compose network. Use its UI to
+connect, list tools, and call `listJavaTypes`. The preconfigured server list
+is read-only; Inspector credentials and other state are not persisted when the
+container is recreated. The Inspector is a local developer tool; do not expose
+it to untrusted networks or users.
+
 For example, the same data can be queried directly in Fuseki:
 
 ```sparql
@@ -165,6 +172,5 @@ without GPU acceleration, so inference may be slow.
 ## Task Commands
 - `task up` - start the services, wait until healthy, and download the default LLM if missing
 - `task llm-pull` - download the default LLM if missing (Ollama must be running)
-- `task seed` - load the sample Java repository graph into Neo4j
 - `task down` - stop and remove containers and networks
-- `task clean` - remove containers, images, volumes (including Fuseki data and LLM models), and generated Neo4j artifacts
+- `task clean` - remove containers, images, and volumes (including Fuseki data and LLM models)

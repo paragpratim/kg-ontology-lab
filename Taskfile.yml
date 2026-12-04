@@ -1,12 +1,10 @@
 version: '3'
 
-dotenv: ['.env']
-
 tasks:
   up:
     desc: Start the environment and make the default LLM available
     cmds:
-      - docker compose up -d --wait --wait-timeout 900
+      - docker compose up -d --build --wait --wait-timeout 900
       - task: llm-pull
 
   llm-pull:
@@ -16,18 +14,12 @@ tasks:
     cmds:
       - docker compose exec -T ollama ollama pull llama3.2:3b
 
-  seed:
-    desc: Seed the Neo4j graph with a sample Java repository
-    cmds:
-      - docker exec -i kg-neo4j cypher-shell -u "$NEO4J_USER" -p "$NEO4J_PASSWORD" < init/01_java_source_kg.cypher
-
   down:
     desc: Stop and remove the Docker Compose environment
     cmds:
       - docker compose down --remove-orphans
 
   clean:
-    desc: Remove containers, images, volumes (including Fuseki data and LLM models), and generated artifacts
+    desc: Remove containers, images, and volumes (including Fuseki data and LLM models)
     cmds:
       - docker compose down --rmi all --volumes --remove-orphans
-      - rm -rf neo4j_data neo4j_logs import
