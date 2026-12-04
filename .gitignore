@@ -8,3 +8,6 @@ neo4j_logs/
 
 # VS Code
 .vscode/
+
+# Java build
+target/

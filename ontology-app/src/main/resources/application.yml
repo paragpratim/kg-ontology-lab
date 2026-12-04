@@ -1,0 +1,12 @@
+server:
+  address: 127.0.0.1
+  port: 8080
+spring:
+  ai:
+    mcp:
+      server:
+        name: java-codegraph
+        version: 0.1.0
+codegraph:
+  fuseki:
+    dataset-url: ${FUSEKI_DATASET_URL:http://localhost:3030/codegraph}

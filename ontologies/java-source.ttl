@@ -1,9 +1,9 @@
-@prefix java: <https://example.org/kg-ontology-lab/java#> .
+@prefix java: <https://fusadora.org/kg-ontology-lab/java#> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
-<https://example.org/kg-ontology-lab/java> a owl:Ontology ;
+<https://fusadora.org/kg-ontology-lab/java> a owl:Ontology ;
     rdfs:label "Java source repository ontology" ;
     rdfs:comment "A small vocabulary for describing Java source code and its relationships." .
 

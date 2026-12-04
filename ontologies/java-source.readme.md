@@ -2,8 +2,8 @@
 
 [`java-source.ttl`](java-source.ttl) defines a small OWL vocabulary for describing
 Java source code as a knowledge graph. Its namespace,
-`https://example.org/kg-ontology-lab/java#`, is a lab placeholder, not a hosted
-vocabulary. The file defines the schema; it does not contain a repository's
+`https://fusadora.org/kg-ontology-lab/java#`, identifies the vocabulary; it does
+not imply that the namespace URL is hosted. The file defines the schema; it does not contain a repository's
 source-code data.
 
 ## Classes
@@ -50,7 +50,7 @@ The following illustrates instance data that could be produced from source
 code; it is not included in the ontology itself:
 
 ```turtle
-@prefix java: <https://example.org/kg-ontology-lab/java#> .
+@prefix java: <https://fusadora.org/kg-ontology-lab/java#> .
 @prefix ex: <https://example.org/example-repository#> .
 
 ex:repo a java:Repository ;
