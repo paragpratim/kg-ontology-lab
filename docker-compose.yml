@@ -15,6 +15,7 @@ services:
     environment:
       SERVER_ADDRESS: 0.0.0.0
       FUSEKI_DATASET_URL: http://fuseki:3030/codegraph
+      OLLAMA_BASE_URL: http://ollama:11434
     depends_on:
       fuseki:
         condition: service_healthy

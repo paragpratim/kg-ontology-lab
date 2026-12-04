@@ -23,4 +23,30 @@ public class CodegraphTools {
         }
         return store.listTypes(limit);
     }
+
+    @Tool(description = "List Java types in one scanned repository graph.")
+    public List<FusekiStore.TypeResult> listRepositoryTypes(
+            @ToolParam(description = "Repository graph URI returned by the scan API") String graph,
+            @ToolParam(description = "Maximum number of types, from 1 to 100") int limit) {
+        checkLimit(limit);
+        return store.listRepositoryTypes(graph, limit);
+    }
+
+    @Tool(description = "Find a Java type by its exact qualified name and list its file, methods, fields and resolved relationships.")
+    public List<FusekiStore.TypeFact> describeJavaType(
+            @ToolParam(description = "Repository graph URI returned by the scan API") String graph,
+            @ToolParam(description = "Exact qualified Java type name") String qualifiedName,
+            @ToolParam(description = "Maximum number of facts, from 1 to 100") int limit) {
+        checkLimit(limit);
+        if (qualifiedName == null || qualifiedName.isBlank() || qualifiedName.length() > 512) {
+            throw new IllegalArgumentException("qualifiedName must be between 1 and 512 characters");
+        }
+        return store.describeType(graph, qualifiedName, limit);
+    }
+
+    private static void checkLimit(int limit) {
+        if (limit < 1 || limit > 100) {
+            throw new IllegalArgumentException("limit must be between 1 and 100");
+        }
+    }
 }

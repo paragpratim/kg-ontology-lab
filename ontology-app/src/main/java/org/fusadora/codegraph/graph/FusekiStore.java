@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.apache.jena.query.QueryExecution;
+import org.apache.jena.query.ParameterizedSparqlString;
 import org.apache.jena.query.QuerySolution;
 import org.apache.jena.query.ResultSet;
 import org.apache.jena.rdf.model.Model;
@@ -75,6 +76,81 @@ public class FusekiStore {
         return results;
     }
 
+    public boolean repositoryExists(String graph) {
+        ParameterizedSparqlString query = new ParameterizedSparqlString("""
+                PREFIX java: <%s>
+                ASK { GRAPH ?graph { ?graph a java:Repository } }
+                """.formatted(Vocabulary.NS));
+        query.setIri("graph", graph);
+        try (QueryExecution execution = QueryExecution.service(datasetUrl + "/query", query.toString())) {
+            return execution.execAsk();
+        }
+    }
+
+    public List<TypeResult> listRepositoryTypes(String graph, int limit) {
+        ParameterizedSparqlString query = new ParameterizedSparqlString("""
+                PREFIX java: <%s>
+                SELECT ?name ?kind WHERE {
+                  GRAPH ?graph {
+                    ?file java:declaresType ?type .
+                    ?type a ?kind ; java:qualifiedName ?name .
+                    VALUES ?kind { java:Class java:Interface java:Type }
+                  }
+                }
+                ORDER BY ?name LIMIT %d
+                """.formatted(Vocabulary.NS, limit));
+        query.setIri("graph", graph);
+        List<TypeResult> results = new ArrayList<>();
+        try (QueryExecution execution = QueryExecution.service(datasetUrl + "/query", query.toString())) {
+            ResultSet rows = execution.execSelect();
+            while (rows.hasNext()) {
+                QuerySolution row = rows.next();
+                results.add(new TypeResult(graph, row.getLiteral("name").getString(),
+                        row.getResource("kind").getLocalName()));
+            }
+        }
+        return results;
+    }
+
+    public List<TypeFact> describeType(String graph, String qualifiedName, int limit) {
+        ParameterizedSparqlString query = new ParameterizedSparqlString("""
+                PREFIX java: <%s>
+                SELECT ?path ?type ?kind ?value WHERE {
+                  GRAPH ?graph {
+                    ?file java:path ?path ; java:declaresType ?type .
+                    ?type java:qualifiedName ?requestedName .
+                    { ?type a ?class . VALUES ?class { java:Class java:Interface java:Type }
+                      BIND("type" AS ?kind) BIND(STR(?class) AS ?value) }
+                    UNION { ?type java:hasMethod ?method . ?method java:signature ?value . BIND("method" AS ?kind) }
+                    UNION { ?type java:hasField ?field . ?field java:name ?value . BIND("field" AS ?kind) }
+                    UNION { ?type java:extendsType ?parent . ?parent java:qualifiedName ?value . BIND("extends" AS ?kind) }
+                    UNION { ?type java:implementsInterface ?parent . ?parent java:qualifiedName ?value . BIND("implements" AS ?kind) }
+                    UNION { ?type java:hasMethod ?method . ?method java:signature ?signature ; java:calls ?target .
+                            ?owner java:hasMethod ?target ; java:qualifiedName ?ownerName .
+                            ?target java:signature ?targetSignature .
+                            BIND("calls" AS ?kind)
+                            BIND(CONCAT(?signature, " -> ", ?ownerName, ".", ?targetSignature) AS ?value) }
+                  }
+                }
+                ORDER BY ?path ?kind ?value LIMIT %d
+                """.formatted(Vocabulary.NS, limit));
+        query.setIri("graph", graph);
+        query.setLiteral("requestedName", qualifiedName);
+        List<TypeFact> results = new ArrayList<>();
+        try (QueryExecution execution = QueryExecution.service(datasetUrl + "/query", query.toString())) {
+            ResultSet rows = execution.execSelect();
+            while (rows.hasNext()) {
+                QuerySolution row = rows.next();
+                results.add(new TypeFact(row.getResource("type").getURI(), row.getLiteral("path").getString(),
+                        row.getLiteral("kind").getString(), row.getLiteral("value").getString()));
+            }
+        }
+        return results;
+    }
+
     public record TypeResult(String repositoryGraph, String qualifiedName, String kind) {
+    }
+
+    public record TypeFact(String typeUri, String path, String kind, String value) {
     }
 }

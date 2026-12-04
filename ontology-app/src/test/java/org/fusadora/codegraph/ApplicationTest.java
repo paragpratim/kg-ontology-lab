@@ -46,7 +46,8 @@ class ApplicationTest {
         mvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/api/scans'].post.requestBody.content['application/json'].schema").exists())
-                .andExpect(jsonPath("$.paths['/api/scans'].post.responses['200']").exists());
+                .andExpect(jsonPath("$.paths['/api/scans'].post.responses['200']").exists())
+                .andExpect(jsonPath("$.paths['/api/chat'].post.requestBody.content['application/json'].schema").exists());
         mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
     }
 
@@ -54,8 +55,9 @@ class ApplicationTest {
     void registersAndExecutesMcpTool() {
         when(store.listTypes(5)).thenReturn(List.of(new FusekiStore.TypeResult("urn:repo", "example.Foo", "Class")));
         var callbacks = tools.getToolCallbacks();
-        assertThat(callbacks).hasSize(1);
-        assertThat(callbacks[0].getToolDefinition().name()).isEqualTo("listJavaTypes");
-        assertThat(callbacks[0].call("{\"limit\":5}")).contains("example.Foo", "urn:repo");
+        var callback = java.util.Arrays.stream(callbacks)
+                .filter(item -> item.getToolDefinition().name().equals("listJavaTypes"))
+                .findFirst().orElseThrow();
+        assertThat(callback.call("{\"limit\":5}")).contains("example.Foo", "urn:repo");
     }
 }

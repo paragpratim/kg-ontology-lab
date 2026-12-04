@@ -55,8 +55,8 @@ provides an MCP tool for reading the resulting graph. Building it requires
 Java 25 and Maven; running it locally also requires a Fuseki `codegraph` dataset.
 
 The application lives in `ontology-app/`. Its Java packages separate the REST
-API (`api`), repository scanning (`scan`), RDF/Fuseki access (`graph`), and
-MCP tools (`mcp`).
+API (`api`), repository scanning (`scan`), RDF/Fuseki access (`graph`),
+MCP tools (`mcp`), and repository chat (`chat`).
 
 `task build` runs the tests and packages the application locally into
 `ontology-app/target/`. `task up` runs this build first, then builds and starts the
@@ -123,6 +123,8 @@ The MCP server uses SSE at `http://localhost:8080/sse` (messages are sent to
 `/mcp/message`). Configure an MCP client that supports the HTTP/SSE transport
 to connect to that URL. Its initial `listJavaTypes` tool accepts an integer
 `limit` from 1 to 100 and returns each type's graph, qualified name and kind.
+The `listRepositoryTypes` and `describeJavaType` tools query a specific graph
+and return up to 100 types or facts.
 The MCP Inspector at http://localhost:6274 is configured to connect over SSE
 to `http://ontology-app:8080/sse` inside the Compose network. Use its UI to
 connect, list tools, and call `listJavaTypes`. The preconfigured server list
@@ -142,6 +144,45 @@ SELECT ?graph ?name WHERE {
 }
 ORDER BY ?graph ?name
 ```
+
+### Chat with a scanned repository
+
+Start Ollama and make a tool-capable model available, for example using
+`task up` (which pulls `llama3.2:3b`). The application uses
+`http://localhost:11434` locally and `http://ollama:11434` in Compose. Set
+`OLLAMA_BASE_URL` and `OLLAMA_MODEL` to override the endpoint and model; the
+default model is `llama3.2:3b` and must support Ollama tool calling.
+
+Use the `graph` value returned by `POST /api/scans`:
+
+```sh
+curl --fail-with-body http://localhost:8080/api/chat \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "graph": "GRAPH_URI_FROM_SCAN",
+    "message": "What classes and methods are in this repository?",
+    "history": []
+  }'
+```
+
+The response is `{"answer":"..."}`. Chat is stateless: send previous
+`{"role":"user","content":"..."}` and `{"role":"assistant","content":"..."}`
+messages in `history` for follow-up questions. History is optional, capped at
+20 messages; each message is limited to 8,000 characters. Invalid requests
+return 400, an unknown repository graph returns 404, and a backend failure
+returns 502.
+
+For each request, the application connects to its own MCP SSE endpoint via
+loopback, retrieves up to 100 types, and lets the model call the
+repository-scoped MCP tools for more details. The graph is fixed by the API,
+not selected by the model. The MCP connection requires the application to be
+reachable on `127.0.0.1` at its configured server port. These tools expose
+indexed declarations and resolved relationships, not source text or runtime
+behavior; answers can be incomplete or incorrect, particularly for large
+repositories and small models. Verify important results against the source.
+Repository data and conversation history are sent to the configured Ollama
+service; use a trusted endpoint. Do not send sensitive data to an untrusted
+model service.
 
 **Trust boundary:** The application and Fuseki are unauthenticated and are
 intended for local, trusted use only. The scanner accepts HTTPS URLs but does

@@ -3,6 +3,11 @@ server:
   port: 8080
 spring:
   ai:
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      chat:
+        options:
+          model: ${OLLAMA_MODEL:llama3.2:3b}
     mcp:
       server:
         name: java-codegraph
