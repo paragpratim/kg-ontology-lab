@@ -31,4 +31,3 @@ tasks:
     cmds:
       - docker compose down --rmi all --volumes --remove-orphans
       - rm -rf neo4j_data neo4j_logs import
-      - find . -type d -name .ipynb_checkpoints -prune -exec rm -rf {} +
