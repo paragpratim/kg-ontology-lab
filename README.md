@@ -18,7 +18,8 @@ See the [Java source ontology documentation](ontologies/java-source.readme.md).
 
 ## RDF with Fuseki
 
-Fuseki starts with a persistent, initially empty `codegraph` dataset. The web
+Fuseki runs on Java 25 in a non-root distroless container and starts with a
+persistent, initially empty `codegraph` dataset. The web
 UI is at http://localhost:3030, and the SPARQL query endpoint is
 `http://localhost:3030/codegraph/query` (or
 `http://fuseki:3030/codegraph/query` from the Compose network). Other

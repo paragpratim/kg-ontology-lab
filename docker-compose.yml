@@ -32,9 +32,9 @@ services:
     volumes:
       - fuseki_data:/fuseki
     healthcheck:
-      test: ["CMD", "curl", "--fail", "--silent", "--get", "--data-urlencode", "query=ASK {}", "http://localhost:3030/codegraph/query"]
+      test: ["CMD", "java", "-cp", "/opt/fuseki/fuseki-server.jar", "arq.rsparql", "--service=http://127.0.0.1:3030/codegraph/query", "ASK {}"]
       interval: 10s
-      timeout: 5s
+      timeout: 10s
       retries: 5
       start_period: 60s
 
