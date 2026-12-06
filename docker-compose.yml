@@ -15,10 +15,10 @@ services:
     environment:
       SERVER_ADDRESS: 0.0.0.0
       FUSEKI_DATASET_URL: http://fuseki:3030/codegraph
-      LLM_BASE_URL: ${LLM_BASE_URL:-http://ollama:11434}
-      LLM_MODEL: ${LLM_MODEL:-llama3.2:3b}
-      LLM_API_KEY: ${LLM_API_KEY:-ollama}
-      LLM_COMPLETIONS_PATH: ${LLM_COMPLETIONS_PATH:-/v1/chat/completions}
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://model-runner.docker.internal}
+      LLM_MODEL: ${LLM_MODEL:-ai/llama3.2:3B-Q4_K_M}
+      LLM_API_KEY: ${LLM_API_KEY:-model-runner}
+      LLM_COMPLETIONS_PATH: ${LLM_COMPLETIONS_PATH:-/engines/v1/chat/completions}
     depends_on:
       fuseki:
         condition: service_healthy
@@ -42,19 +42,5 @@ services:
       retries: 5
       start_period: 60s
 
-  ollama:
-    image: ollama/ollama:latest
-    ports:
-      - "127.0.0.1:11434:11434"
-    volumes:
-      - ollama_data:/root/.ollama
-    healthcheck:
-      test: ["CMD", "ollama", "list"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
-
 volumes:
-  ollama_data:
   fuseki_data:

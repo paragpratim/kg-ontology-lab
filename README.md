@@ -3,10 +3,11 @@
 Local Docker environment for experimenting with RDF using Apache Jena Fuseki, graph workflows, and local LLMs.
 
 ## Quick Start
-1. Install Java 25 and Maven, and ensure Maven uses Java 25 (`mvn -version`).
+1. Install Java 25 and Maven, ensure Maven uses Java 25 (`mvn -version`), and
+   enable Docker Model Runner in Docker Desktop.
 2. Build the Java application and start the containers:
    `task up`
-   This waits for the services and downloads `llama3.2:3b` if it is missing.
+   This downloads `ai/llama3.2:3B-Q4_K_M` if it is missing and waits for the services.
    The initial download requires internet access and several GB of disk space.
 3. Open **Fuseki**: http://localhost:3030
 4. Open **Java application API**: http://localhost:8080/swagger-ui/index.html
@@ -161,20 +162,23 @@ or selecting **New chat** clears it. The graph is fixed until a new chat is
 started. Only the latest 20 messages are sent as context.
 
 Chat uses the OpenAI-compatible chat completions API, including function
-calling. By default it connects to Ollama: `task up` starts it and pulls
-`llama3.2:3b`. Configure a different compatible backend using:
+calling. In Compose it connects to Docker Model Runner, which must be enabled
+in Docker Desktop. Configure a different compatible backend using:
 
 | Environment variable | Purpose | Default |
 | --- | --- | --- |
-| `LLM_BASE_URL` | Server root, without `/v1` | `http://localhost:11434` locally; `http://ollama:11434` in Compose |
-| `LLM_COMPLETIONS_PATH` | Chat completions path appended to the root | `/v1/chat/completions` |
-| `LLM_MODEL` | Model name | `llama3.2:3b` |
-| `LLM_API_KEY` | Bearer API key | `ollama` (placeholder; Ollama ignores it) |
+| `LLM_BASE_URL` | Server root | `http://localhost:11434` locally; `http://model-runner.docker.internal` in Compose |
+| `LLM_COMPLETIONS_PATH` | Chat completions path appended to the root | `/v1/chat/completions` locally; `/engines/v1/chat/completions` in Compose |
+| `LLM_MODEL` | Model name | `llama3.2:3b` locally; `ai/llama3.2:3B-Q4_K_M` in Compose |
+| `LLM_API_KEY` | Bearer API key | `ollama` locally; `model-runner` in Compose (both placeholders) |
 
-For example, OpenAI uses `LLM_BASE_URL=https://api.openai.com` and requires
-an appropriate `LLM_MODEL` and `LLM_API_KEY`. Set variables in the shell or
+For example, OpenAI uses `LLM_BASE_URL=https://api.openai.com`,
+`LLM_COMPLETIONS_PATH=/v1/chat/completions`, and requires an appropriate
+`LLM_MODEL` and `LLM_API_KEY`. Set variables in the shell or
 the local `.env` file for Compose; do not commit credentials. The selected
-model and provider must support OpenAI-compatible tool calls. The former
+model and provider must support OpenAI-compatible tool calls. Model pulling is
+skipped when `LLM_BASE_URL` points to a different backend; provision its model
+separately. The former
 `OLLAMA_BASE_URL` and `OLLAMA_MODEL` settings are no longer used.
 
 Use the `graph` value returned by `POST /api/scans`:
@@ -218,31 +222,32 @@ supported.
 
 ## Local LLM API
 
-Ollama serves `llama3.2:3b` after `task up`. Its API is available at
-`http://localhost:11434` from this computer and at `http://ollama:11434`
-from containers on the Compose network. Other containers can join the Compose
-network to use the same address. The host port is bound to loopback, not the local network.
-The API has no authentication; only connect trusted containers to the network.
+Docker Model Runner serves `ai/llama3.2:3B-Q4_K_M` after `task up` pulls it.
+On macOS it runs inference on the host and can use the Apple GPU. Containers
+can access its OpenAI-compatible API at
+`http://model-runner.docker.internal/engines/v1`. The API has no authentication;
+only connect trusted containers to the network.
 
-For example, call the OpenAI-compatible chat endpoint from the host:
+If host-side TCP access is enabled in Docker Desktop, for example on port
+12434, call the OpenAI-compatible chat endpoint from the host:
 
 ```sh
-curl http://localhost:11434/v1/chat/completions \
+curl http://localhost:12434/engines/v1/chat/completions \
   -H 'Content-Type: application/json' \
-  -d '{"model":"llama3.2:3b","messages":[{"role":"user","content":"Hello!"}]}'
+  -d '{"model":"ai/llama3.2:3B-Q4_K_M","messages":[{"role":"user","content":"Hello!"}]}'
 ```
 
-OpenAI-compatible clients can use `http://localhost:11434/v1` as their base
-URL (or `http://ollama:11434/v1` inside the Compose network). If a client
-requires an API key, use any placeholder; Ollama does not authenticate it.
-To use another model, run `docker compose exec ollama ollama pull MODEL` and
-specify that model in requests. Models persist in a Docker volume across
-`task down`, but `task clean` removes them. Docker on macOS runs Ollama
-without GPU acceleration, so inference may be slow.
+To use another compatible model, set `LLM_MODEL` in the shell or `.env` and
+run `task llm-pull`. The model must support tool calling for repository chat.
+Models are stored by Docker Model Runner, not in this Compose project's
+volumes. `task down` leaves them intact. `task clean` removes the currently
+configured model when using the default Model Runner endpoint, even if other
+applications use it. Models previously selected under other names are not
+removed; when using an external backend, model removal is skipped.
 
 ## Task Commands
 - `task up` - start the services, wait until healthy, and download the default LLM if missing
 - `task build` - test and package the Java application locally
-- `task llm-pull` - download the default LLM if missing (Ollama must be running)
+- `task llm-pull` - download the configured model if missing when using the default Model Runner endpoint
 - `task down` - stop and remove containers and networks
-- `task clean` - remove containers, images, and volumes (including Fuseki data and LLM models)
+- `task clean` - remove containers, images, Fuseki data, and the configured Model Runner model

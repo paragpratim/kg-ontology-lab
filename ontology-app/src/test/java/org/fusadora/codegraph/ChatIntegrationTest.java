@@ -48,9 +48,9 @@ class ChatIntegrationTest {
             fuseki = FusekiServer.create().port(0).add("/codegraph", dataset, true).build();
             fuseki.start();
             llm = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-            llm.createContext("/v1/chat/completions", exchange -> {
+            llm.createContext("/engines/v1/chat/completions", exchange -> {
                 if (!"POST".equals(exchange.getRequestMethod())
-                        || !"/v1/chat/completions".equals(exchange.getRequestURI().getPath())
+                        || !"/engines/v1/chat/completions".equals(exchange.getRequestURI().getPath())
                         || !"Bearer test-key".equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
                     exchange.sendResponseHeaders(400, -1);
                     exchange.close();
@@ -111,6 +111,7 @@ class ChatIntegrationTest {
     static void properties(DynamicPropertyRegistry registry) {
         registry.add("codegraph.fuseki.dataset-url", () -> "http://127.0.0.1:" + fuseki.getPort() + "/codegraph");
         registry.add("spring.ai.openai.base-url", () -> "http://127.0.0.1:" + llm.getAddress().getPort());
+        registry.add("spring.ai.openai.chat.completions-path", () -> "/engines/v1/chat/completions");
         registry.add("spring.ai.openai.api-key", () -> "test-key");
         registry.add("spring.ai.openai.chat.options.model", () -> "test");
         registry.add("spring.ai.retry.max-attempts", () -> 1);

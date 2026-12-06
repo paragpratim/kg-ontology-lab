@@ -1,12 +1,14 @@
 version: '3'
 
+dotenv: ['.env']
+
 tasks:
   up:
     desc: Start the environment and make the default LLM available
     cmds:
       - task: build
-      - docker compose up -d --build --wait --wait-timeout 900
       - task: llm-pull
+      - docker compose up -d --build --wait --wait-timeout 900
 
   build:
     desc: Test and build the Java application JAR locally
@@ -14,11 +16,11 @@ tasks:
       - mvn -B -f ontology-app/pom.xml package
 
   llm-pull:
-    desc: Download the default local LLM if it is missing
+    desc: Download the configured model when using the default Docker Model Runner
     status:
-      - docker compose exec -T ollama ollama show llama3.2:3b > /dev/null 2>&1
+      - '[ "${LLM_BASE_URL:-http://model-runner.docker.internal}" != "http://model-runner.docker.internal" ] || docker model inspect "${LLM_MODEL:-ai/llama3.2:3B-Q4_K_M}" > /dev/null 2>&1'
     cmds:
-      - docker compose exec -T ollama ollama pull llama3.2:3b
+      - docker model pull "${LLM_MODEL:-ai/llama3.2:3B-Q4_K_M}"
 
   down:
     desc: Stop and remove the Docker Compose environment
@@ -26,6 +28,18 @@ tasks:
       - docker compose down --remove-orphans
 
   clean:
-    desc: Remove containers, images, and volumes (including Fuseki data and LLM models)
+    desc: Remove containers, images, Fuseki data, and the configured Model Runner model
     cmds:
       - docker compose down --rmi all --volumes --remove-orphans
+      - |
+        if [ "${LLM_BASE_URL:-http://model-runner.docker.internal}" = "http://model-runner.docker.internal" ]; then
+          model="${LLM_MODEL:-ai/llama3.2:3B-Q4_K_M}"
+          models=$(docker model list --quiet "$model") || exit 1
+          if [ -n "$models" ]; then
+            docker model rm "$model"
+          else
+            printf 'Model %s is not installed; nothing to remove.\n' "$model"
+          fi
+        else
+          printf 'Skipping model removal for the configured external backend.\n'
+        fi
