@@ -6,6 +6,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -49,6 +50,15 @@ class ApplicationTest {
                 .andExpect(jsonPath("$.paths['/api/scans'].post.responses['200']").exists())
                 .andExpect(jsonPath("$.paths['/api/chat'].post.requestBody.content['application/json'].schema").exists());
         mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
+    }
+
+    @Test
+    void servesRepositoryChatUi() throws Exception {
+        mvc.perform(get("/chat/index.html"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Repository chat")));
+        mvc.perform(get("/chat/chat.js")).andExpect(status().isOk());
+        mvc.perform(get("/chat/chat.css")).andExpect(status().isOk());
     }
 
     @Test

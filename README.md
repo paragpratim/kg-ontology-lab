@@ -11,6 +11,7 @@ Local Docker environment for experimenting with RDF using Apache Jena Fuseki, gr
 3. Open **Fuseki**: http://localhost:3030
 4. Open **Java application API**: http://localhost:8080/swagger-ui/index.html
 5. Open **MCP Inspector**: http://localhost:6274
+6. Open **Repository Chat**: http://localhost:8080/chat/index.html
 
 ## Java source ontology
 
@@ -153,6 +154,11 @@ ORDER BY ?graph ?name
 ```
 
 ### Chat with a scanned repository
+
+Open http://localhost:8080/chat/index.html and paste the `graph` URI returned by a scan.
+The page keeps the conversation in memory for follow-up questions; refreshing
+or selecting **New chat** clears it. The graph is fixed until a new chat is
+started. Only the latest 20 messages are sent as context.
 
 Chat uses the OpenAI-compatible chat completions API, including function
 calling. By default it connects to Ollama: `task up` starts it and pulls
