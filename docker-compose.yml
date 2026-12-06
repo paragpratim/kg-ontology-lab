@@ -15,7 +15,10 @@ services:
     environment:
       SERVER_ADDRESS: 0.0.0.0
       FUSEKI_DATASET_URL: http://fuseki:3030/codegraph
-      OLLAMA_BASE_URL: http://ollama:11434
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://ollama:11434}
+      LLM_MODEL: ${LLM_MODEL:-llama3.2:3b}
+      LLM_API_KEY: ${LLM_API_KEY:-ollama}
+      LLM_COMPLETIONS_PATH: ${LLM_COMPLETIONS_PATH:-/v1/chat/completions}
     depends_on:
       fuseki:
         condition: service_healthy

@@ -3,11 +3,13 @@ server:
   port: 8080
 spring:
   ai:
-    ollama:
-      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+    openai:
+      base-url: ${LLM_BASE_URL:http://localhost:11434}
+      api-key: ${LLM_API_KEY:ollama}
       chat:
+        completions-path: ${LLM_COMPLETIONS_PATH:/v1/chat/completions}
         options:
-          model: ${OLLAMA_MODEL:llama3.2:3b}
+          model: ${LLM_MODEL:llama3.2:3b}
     mcp:
       server:
         name: java-codegraph

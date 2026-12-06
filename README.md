@@ -67,6 +67,13 @@ or include a shell. The container connects to
 `http://fuseki:3030/codegraph`. Run `task up` again after changing the Java
 source to rebuild the JAR and image.
 
+The container health check probes `http://127.0.0.1:8080/v3/api-docs` from
+inside the container; loopback refers to that container, not the host. It uses
+`SERVER_PORT` when set. Set `HEALTHCHECK_URL` in the container environment to
+override the full probe URL for a different bind address, context path, or
+HTTPS setup. This probe checks the HTTP API documentation endpoint, not
+Fuseki or the LLM backend.
+
 To run it locally for development instead, stop the Compose `ontology-app`
 service, start Fuseki, and run:
 
@@ -147,11 +154,22 @@ ORDER BY ?graph ?name
 
 ### Chat with a scanned repository
 
-Start Ollama and make a tool-capable model available, for example using
-`task up` (which pulls `llama3.2:3b`). The application uses
-`http://localhost:11434` locally and `http://ollama:11434` in Compose. Set
-`OLLAMA_BASE_URL` and `OLLAMA_MODEL` to override the endpoint and model; the
-default model is `llama3.2:3b` and must support Ollama tool calling.
+Chat uses the OpenAI-compatible chat completions API, including function
+calling. By default it connects to Ollama: `task up` starts it and pulls
+`llama3.2:3b`. Configure a different compatible backend using:
+
+| Environment variable | Purpose | Default |
+| --- | --- | --- |
+| `LLM_BASE_URL` | Server root, without `/v1` | `http://localhost:11434` locally; `http://ollama:11434` in Compose |
+| `LLM_COMPLETIONS_PATH` | Chat completions path appended to the root | `/v1/chat/completions` |
+| `LLM_MODEL` | Model name | `llama3.2:3b` |
+| `LLM_API_KEY` | Bearer API key | `ollama` (placeholder; Ollama ignores it) |
+
+For example, OpenAI uses `LLM_BASE_URL=https://api.openai.com` and requires
+an appropriate `LLM_MODEL` and `LLM_API_KEY`. Set variables in the shell or
+the local `.env` file for Compose; do not commit credentials. The selected
+model and provider must support OpenAI-compatible tool calls. The former
+`OLLAMA_BASE_URL` and `OLLAMA_MODEL` settings are no longer used.
 
 Use the `graph` value returned by `POST /api/scans`:
 
@@ -180,7 +198,7 @@ reachable on `127.0.0.1` at its configured server port. These tools expose
 indexed declarations and resolved relationships, not source text or runtime
 behavior; answers can be incomplete or incorrect, particularly for large
 repositories and small models. Verify important results against the source.
-Repository data and conversation history are sent to the configured Ollama
+Repository data and conversation history are sent to the configured LLM
 service; use a trusted endpoint. Do not send sensitive data to an untrusted
 model service.
 

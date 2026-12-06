@@ -15,6 +15,7 @@ import com.github.javaparser.JavaParser;
 import com.github.javaparser.ParseResult;
 import com.github.javaparser.ParserConfiguration;
 import com.github.javaparser.ast.CompilationUnit;
+import com.github.javaparser.ast.PackageDeclaration;
 import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
 import com.github.javaparser.ast.body.FieldDeclaration;
 import com.github.javaparser.ast.body.MethodDeclaration;
@@ -68,7 +69,7 @@ class JavaSourceScanner {
             CompilationUnit unit = result.getResult().orElseThrow();
             sources.add(new Source(path, unit));
             Path sourceRoot = path.getParent();
-            String packageName = unit.getPackageDeclaration().map(p -> p.getNameAsString()).orElse("");
+            String packageName = unit.getPackageDeclaration().map(PackageDeclaration::getNameAsString).orElse("");
             if (!packageName.isEmpty()) {
                 for (String ignored : packageName.split("\\.")) {
                     if (sourceRoot != null) {
@@ -87,6 +88,8 @@ class JavaSourceScanner {
             solver.add(new JavaParserTypeSolver(sourceRoot, configuration));
         }
         JavaSymbolSolver symbols = new JavaSymbolSolver(solver);
+        // Units parsed lazily by JavaParserTypeSolver share this configuration and need the resolver too.
+        configuration.setSymbolResolver(symbols);
         sources.forEach(source -> symbols.inject(source.unit()));
 
         Model model = ModelFactory.createDefaultModel();
@@ -104,7 +107,7 @@ class JavaSourceScanner {
                     .addProperty(RDF.type, Vocabulary.type(model, "SourceFile"))
                     .addProperty(Vocabulary.property(model, "path"), relativePath);
             repository.addProperty(Vocabulary.property(model, "containsFile"), file);
-            String packageName = source.unit().getPackageDeclaration().map(p -> p.getNameAsString()).orElse("");
+            String packageName = source.unit().getPackageDeclaration().map(PackageDeclaration::getNameAsString).orElse("");
             Resource pkg = resource(model, graph, "package", packageName)
                     .addProperty(RDF.type, Vocabulary.type(model, "Package"))
                     .addProperty(Vocabulary.property(model, "qualifiedName"), packageName);
@@ -113,8 +116,11 @@ class JavaSourceScanner {
                 if (qualifiedName == null) {
                     continue;
                 }
-                String kind = declaration instanceof ClassOrInterfaceDeclaration c
-                        ? (c.isInterface() ? "Interface" : "Class") : "Type";
+                String kind = switch (declaration) {
+                    case ClassOrInterfaceDeclaration c when c.isInterface() -> "Interface";
+                    case ClassOrInterfaceDeclaration _ -> "Class";
+                    default -> "Type";
+                };
                 String typeKey = relativePath + ":" + qualifiedName;
                 Resource type = resource(model, graph, "type", typeKey)
                         .addProperty(RDF.type, Vocabulary.type(model, kind))
@@ -123,7 +129,7 @@ class JavaSourceScanner {
                         .addProperty(Vocabulary.property(model, "inPackage"), pkg);
                 file.addProperty(Vocabulary.property(model, "declaresType"), type);
                 types.add(new DeclaredType(declaration, type));
-                typesByName.computeIfAbsent(qualifiedName, ignored -> new ArrayList<>()).add(type);
+                typesByName.computeIfAbsent(qualifiedName, _ -> new ArrayList<>()).add(type);
                 for (var member : declaration.getMembers()) {
                     if (member instanceof MethodDeclaration method) {
                         String signature = method.getSignature().asString();
@@ -134,9 +140,9 @@ class JavaSourceScanner {
                         type.addProperty(Vocabulary.property(model, "hasMethod"), methodResource);
                         methods.add(new DeclaredMethod(method, methodResource));
                         try {
-                            methodsByKey.computeIfAbsent(method.resolve().getQualifiedSignature(), ignored -> new ArrayList<>())
+                            methodsByKey.computeIfAbsent(method.resolve().getQualifiedSignature(), _ -> new ArrayList<>())
                                     .add(methodResource);
-                        } catch (UnsolvedSymbolException | UnsupportedOperationException ex) {
+                        } catch (UnsolvedSymbolException | UnsupportedOperationException _) {
                             // Unresolved dependencies do not justify inventing a call target.
                         }
                     } else if (member instanceof FieldDeclaration field) {
@@ -176,7 +182,7 @@ class JavaSourceScanner {
                     if (!addUnique(model, method.resource(), "calls", methodsByKey.get(call.resolve().getQualifiedSignature()))) {
                         omittedRelationships++;
                     }
-                } catch (UnsolvedSymbolException | UnsupportedOperationException ex) {
+                } catch (UnsolvedSymbolException | UnsupportedOperationException _) {
                     omittedRelationships++;
                 }
             }
@@ -188,14 +194,14 @@ class JavaSourceScanner {
                                         Map<String, List<Resource>> typesByName) {
         try {
             return addUnique(model, source, property, typesByName.get(target.resolve().asReferenceType().getQualifiedName()));
-        } catch (UnsolvedSymbolException | UnsupportedOperationException ex) {
+        } catch (UnsolvedSymbolException | UnsupportedOperationException _) {
             return false;
         }
     }
 
     private static boolean addUnique(Model model, Resource source, String property, List<Resource> targets) {
         if (targets != null && targets.size() == 1) {
-            source.addProperty(Vocabulary.property(model, property), targets.get(0));
+            source.addProperty(Vocabulary.property(model, property), targets.getFirst());
             return true;
         }
         return false;

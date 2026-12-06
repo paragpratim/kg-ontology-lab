@@ -39,7 +39,7 @@ class ChatIntegrationTest {
     private static final AtomicBoolean failTool = new AtomicBoolean();
     private static final Dataset dataset = DatasetFactory.createTxnMem();
     private static final FusekiServer fuseki;
-    private static final HttpServer ollama;
+    private static final HttpServer llm;
 
     static {
         try {
@@ -47,26 +47,35 @@ class ChatIntegrationTest {
             seed(OTHER, "secret.Other", "hidden()");
             fuseki = FusekiServer.create().port(0).add("/codegraph", dataset, true).build();
             fuseki.start();
-            ollama = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-            ollama.createContext("/api/chat", exchange -> {
+            llm = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            llm.createContext("/v1/chat/completions", exchange -> {
+                if (!"POST".equals(exchange.getRequestMethod())
+                        || !"/v1/chat/completions".equals(exchange.getRequestURI().getPath())
+                        || !"Bearer test-key".equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
+                    exchange.sendResponseHeaders(400, -1);
+                    exchange.close();
+                    return;
+                }
                 JsonNode request = JSON.readTree(exchange.getRequestBody());
                 requests.add(request);
                 String body;
                 int status = 200;
                 if (fail.get()) {
                     status = 503;
-                    body = "{\"error\":\"Ollama unavailable\"}";
+                    body = "{\"error\":{\"message\":\"LLM unavailable\"}}";
                 } else if (requests.size() == 1) {
                     body = """
-                            {"model":"test","created_at":"2026-01-01T00:00:00Z","done":true,
-                            "message":{"role":"assistant","content":"","tool_calls":[{"function":{
-                              "name":"describeJavaType","arguments":{"qualifiedName":"example.Worker","limit":%d}
-                            }}]}}
+                            {"id":"chatcmpl-test","object":"chat.completion","created":1700000000,"model":"test",
+                            "choices":[{"index":0,"finish_reason":"tool_calls",
+                            "message":{"role":"assistant","content":null,"tool_calls":[{"id":"call-1","type":"function","function":{
+                              "name":"describeJavaType","arguments":"{\\"qualifiedName\\":\\"example.Worker\\",\\"limit\\":%d}"
+                            }}]}}]}
                             """.formatted(failTool.get() ? 0 : 100);
                 } else {
                     body = """
-                            {"model":"test","created_at":"2026-01-01T00:00:00Z","done":true,
-                            "message":{"role":"assistant","content":"Worker has a run() method."}}
+                            {"id":"chatcmpl-test","object":"chat.completion","created":1700000000,"model":"test",
+                            "choices":[{"index":0,"finish_reason":"stop",
+                            "message":{"role":"assistant","content":"Worker has a run() method."}}]}
                             """;
                 }
                 byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
@@ -75,7 +84,7 @@ class ChatIntegrationTest {
                 exchange.getResponseBody().write(bytes);
                 exchange.close();
             });
-            ollama.start();
+            llm.start();
         } catch (IOException ex) {
             throw new ExceptionInInitializerError(ex);
         }
@@ -101,8 +110,9 @@ class ChatIntegrationTest {
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
         registry.add("codegraph.fuseki.dataset-url", () -> "http://127.0.0.1:" + fuseki.getPort() + "/codegraph");
-        registry.add("spring.ai.ollama.base-url", () -> "http://127.0.0.1:" + ollama.getAddress().getPort());
-        registry.add("spring.ai.ollama.chat.options.model", () -> "test");
+        registry.add("spring.ai.openai.base-url", () -> "http://127.0.0.1:" + llm.getAddress().getPort());
+        registry.add("spring.ai.openai.api-key", () -> "test-key");
+        registry.add("spring.ai.openai.chat.options.model", () -> "test");
         registry.add("spring.ai.retry.max-attempts", () -> 1);
     }
 
@@ -117,13 +127,13 @@ class ChatIntegrationTest {
 
     @AfterAll
     static void stop() {
-        ollama.stop(0);
+        llm.stop(0);
         fuseki.stop();
         dataset.close();
     }
 
     @Test
-    void chatsThroughOllamaAndMcpWithScopedGraphAndHistory() {
+    void chatsThroughOpenAiCompatibleApiAndMcpWithScopedGraphAndHistory() {
         var response = http.postForEntity("/api/chat", Map.of(
                 "graph", GRAPH, "message", "What methods does Worker have?",
                 "history", List.of(Map.of("role", "user", "content", "Let's discuss Worker."),
@@ -132,6 +142,8 @@ class ChatIntegrationTest {
         assertThat(response.getBody().path("answer").asText()).contains("run()");
         assertThat(requests).hasSize(2);
         String initialRequest = requests.getFirst().toString();
+        assertThat(requests.getFirst().path("model").asText()).isEqualTo("test");
+        assertThat(requests.getFirst().path("tools").isArray()).isTrue();
         assertThat(initialRequest).contains("example.Worker", "Let's discuss Worker.", "Sure.");
         assertThat(initialRequest).doesNotContain("secret.Other", OTHER);
         assertThat(requests.getLast().toString()).contains("run()", "src/Worker.java");

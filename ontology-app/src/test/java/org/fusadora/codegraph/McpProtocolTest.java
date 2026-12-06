@@ -6,10 +6,9 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Map;
 
-import io.modelcontextprotocol.client.McpClient;
-import io.modelcontextprotocol.client.transport.HttpClientSseClientTransport;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.fusadora.codegraph.graph.FusekiStore;
+import org.fusadora.codegraph.mcp.McpSseConnection;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -23,8 +22,8 @@ class McpProtocolTest {
     @Test
     void discoversAndInvokesToolOverSse() {
         when(store.listTypes(5)).thenReturn(List.of(new FusekiStore.TypeResult("urn:repo", "example.Worker", "Class")));
-        var transport = HttpClientSseClientTransport.builder("http://127.0.0.1:" + port).build();
-        try (var client = McpClient.sync(transport).build()) {
+        try (var connection = new McpSseConnection("http://127.0.0.1:" + port)) {
+            var client = connection.client();
             client.initialize();
             assertThat(client.listTools().tools()).extracting(McpSchema.Tool::name).contains("listJavaTypes");
             var result = client.callTool(new McpSchema.CallToolRequest("listJavaTypes", Map.of("limit", 5)));
