@@ -1,0 +1,4 @@
+target/*
+!target/java-codegraph-*.jar
+.idea/
+*.iml

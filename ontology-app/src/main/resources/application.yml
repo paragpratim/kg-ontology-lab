@@ -1,0 +1,19 @@
+server:
+  address: 127.0.0.1
+  port: 8080
+spring:
+  ai:
+    openai:
+      base-url: ${LLM_BASE_URL:http://localhost:11434}
+      api-key: ${LLM_API_KEY:ollama}
+      chat:
+        completions-path: ${LLM_COMPLETIONS_PATH:/v1/chat/completions}
+        options:
+          model: ${LLM_MODEL:llama3.2:3b}
+    mcp:
+      server:
+        name: java-codegraph
+        version: 0.1.0
+codegraph:
+  fuseki:
+    dataset-url: ${FUSEKI_DATASET_URL:http://localhost:3030/codegraph}

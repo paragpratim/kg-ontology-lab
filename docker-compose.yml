@@ -1,41 +1,46 @@
 services:
-  neo4j:
-    image: neo4j:5.26-community
-    container_name: kg-neo4j
+  mcp-inspector:
+    image: ghcr.io/modelcontextprotocol/inspector:2.17.0
+    command: ["--web", "--transport", "sse", "--server-url", "http://ontology-app:8080/sse"]
     ports:
-      - "7474:7474" # Neo4j Browser UI
-      - "7687:7687" # Bolt protocol (Integration)
-    environment:
-      - NEO4J_AUTH=${NEO4J_USER}/${NEO4J_PASSWORD}
-      - NEO4J_PLUGINS=["apoc", "n10s"]
-      - NEO4J_dbms_security_procedures_unrestricted=apoc.*,n10s.*
-      - NEO4J_dbms_security_procedures_allowlist=apoc.*,n10s.*
-    volumes:
-      - ./neo4j_data:/data
-      - ./neo4j_logs:/logs
-      - ./import:/var/lib/neo4j/import
-      - ./ontologies:/var/lib/neo4j/import/ontologies
-    healthcheck:
-      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:7474 || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  jupyter:
-    image: quay.io/jupyter/minimal-notebook:latest
-    container_name: kg-jupyter
+      - "127.0.0.1:6274:6274"
     depends_on:
-      neo4j:
+      ontology-app:
         condition: service_healthy
+
+  ontology-app:
+    build: ./ontology-app
     ports:
-      - "8888:8888"
+      - "127.0.0.1:8080:8080"
     environment:
-      - NEO4J_URI=bolt://neo4j:7687
-      - NEO4J_USER=${NEO4J_USER}
-      - NEO4J_PASSWORD=${NEO4J_PASSWORD}
+      SERVER_ADDRESS: 0.0.0.0
+      FUSEKI_DATASET_URL: http://fuseki:3030/codegraph
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://model-runner.docker.internal}
+      LLM_MODEL: ${LLM_MODEL:-ai/llama3.2:3B-Q4_K_M}
+      LLM_API_KEY: ${LLM_API_KEY:-model-runner}
+      LLM_COMPLETIONS_PATH: ${LLM_COMPLETIONS_PATH:-/engines/v1/chat/completions}
+    depends_on:
+      fuseki:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "java", "-Dloader.main=org.fusadora.codegraph.HealthCheck", "-cp", "/app/app.jar", "org.springframework.boot.loader.launch.PropertiesLauncher"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  fuseki:
+    build: ./fuseki
+    ports:
+      - "127.0.0.1:3030:3030"
     volumes:
-      - ./notebooks:/home/jovyan/work
-      - ./ontologies:/home/jovyan/ontologies
-    command: >
-      bash -c "pip install -q neo4j rdflib owlrl pandas &&
-      start-notebook.py --IdentityProvider.token=''"
+      - fuseki_data:/fuseki
+    healthcheck:
+      test: ["CMD", "java", "-cp", "/opt/fuseki/fuseki-server.jar", "arq.rsparql", "--service=http://127.0.0.1:3030/codegraph/query", "ASK {}"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+volumes:
+  fuseki_data:

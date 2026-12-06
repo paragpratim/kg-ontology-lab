@@ -4,14 +4,23 @@ dotenv: ['.env']
 
 tasks:
   up:
-    desc: Start the Docker Compose environment
+    desc: Start the environment and make the default LLM available
     cmds:
-      - docker compose up -d
+      - task: build
+      - task: llm-pull
+      - docker compose up -d --build --wait --wait-timeout 900
 
-  seed:
-    desc: Seed the Neo4j graph with the initial governance dataset
+  build:
+    desc: Test and build the Java application JAR locally
     cmds:
-      - docker exec -i kg-neo4j cypher-shell -u "$NEO4J_USER" -p "$NEO4J_PASSWORD" < init/01_governance_kg.cypher
+      - mvn -B -f ontology-app/pom.xml package
+
+  llm-pull:
+    desc: Download the configured model when using the default Docker Model Runner
+    status:
+      - '[ "${LLM_BASE_URL:-http://model-runner.docker.internal}" != "http://model-runner.docker.internal" ] || docker model inspect "${LLM_MODEL:-ai/llama3.2:3B-Q4_K_M}" > /dev/null 2>&1'
+    cmds:
+      - docker model pull "${LLM_MODEL:-ai/llama3.2:3B-Q4_K_M}"
 
   down:
     desc: Stop and remove the Docker Compose environment
@@ -19,8 +28,31 @@ tasks:
       - docker compose down --remove-orphans
 
   clean:
-    desc: Remove containers, images, volumes, and generated artifacts
+    desc: Remove containers, images, Fuseki data, and the configured Model Runner model
     cmds:
       - docker compose down --rmi all --volumes --remove-orphans
-      - rm -rf neo4j_data neo4j_logs import
-      - find . -type d -name .ipynb_checkpoints -prune -exec rm -rf {} +
+      - |
+        if [ "${LLM_BASE_URL:-http://model-runner.docker.internal}" = "http://model-runner.docker.internal" ]; then
+          model="${LLM_MODEL:-ai/llama3.2:3B-Q4_K_M}"
+          case "$model" in
+            */*)
+              case "${model%%/*}" in
+                *.*|*:*|localhost) model_filter="$model" ;;
+                *) model_filter="docker.io/$model" ;;
+              esac
+              ;;
+            *) model_filter="docker.io/ai/$model" ;;
+          esac
+          case "${model_filter##*/}" in
+            *:*|*@*) ;;
+            *) model_filter="$model_filter:latest" ;;
+          esac
+          models=$(docker model list --quiet "$model_filter") || exit 1
+          if [ -n "$models" ]; then
+            docker model rm "$model"
+          else
+            printf 'Model %s is not installed; nothing to remove.\n' "$model"
+          fi
+        else
+          printf 'Skipping model removal for the configured external backend.\n'
+        fi

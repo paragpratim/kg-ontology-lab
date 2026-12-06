@@ -1,19 +1,253 @@
 # Knowledge Graph & Ontology Lab
 
-Local Docker environment for experimenting with Neo4j, OWL/RDF ontologies (`n10s`), and graph workflows.
+Local Docker environment for experimenting with RDF using Apache Jena Fuseki, graph workflows, and local LLMs.
 
 ## Quick Start
-1. Copy the example environment variables into a `.env` file if needed, then start containers:
+1. Install Java 25 and Maven, ensure Maven uses Java 25 (`mvn -version`), and
+   enable Docker Model Runner in Docker Desktop.
+2. Build the Java application and start the containers:
    `task up`
-2. Open **Neo4j Browser**: http://localhost:7474
-3. Open **JupyterLab**: http://localhost:8888
-4. Seed the initial graph:
-   `task seed`
+   This downloads `ai/llama3.2:3B-Q4_K_M` if it is missing and waits for the services.
+   The initial download requires internet access and several GB of disk space.
+3. Open **Fuseki**: http://localhost:3030
+4. Open **Java application API**: http://localhost:8080/swagger-ui/index.html
+5. Open **MCP Inspector**: http://localhost:6274
+6. Open **Repository Chat**: http://localhost:8080/chat/index.html
 
-The project reads credentials from the local `.env` file, so keep `NEO4J_USER` and `NEO4J_PASSWORD` there instead of hardcoding them in the docs.
+## Java source ontology
+
+See the [Java source ontology documentation](ontologies/java-source.readme.md).
+
+## RDF with Fuseki
+
+Fuseki runs on Java 25 in a non-root distroless container and starts with a
+persistent, initially empty `codegraph` dataset. The web
+UI is at http://localhost:3030, and the SPARQL query endpoint is
+`http://localhost:3030/codegraph/query` (or
+`http://fuseki:3030/codegraph/query` from the Compose network). Other
+applications can use the dataset's update and Graph Store HTTP endpoints.
+
+To load the Java ontology into the default graph:
+
+```sh
+curl --fail-with-body -X POST \
+  -H 'Content-Type: text/turtle' \
+  --data-binary @ontologies/java-source.ttl \
+  'http://localhost:3030/codegraph/data?default'
+```
+
+In the Fuseki UI, select `codegraph` and run, for example:
+
+```sparql
+SELECT ?subject ?predicate ?object
+WHERE { ?subject ?predicate ?object }
+LIMIT 25
+```
+
+The ontology is not automatically loaded into Fuseki. The scanner below stores
+repository data in named graphs; it does not load the ontology itself. Fuseki data persists across `task down`;
+`task clean` removes its volume. The host port is bound to loopback. Dataset
+queries and updates are unauthenticated, so only connect trusted containers to
+the Compose network and do not expose this lab configuration publicly.
+
+## Java scanner and MCP server
+
+The Spring Boot / Spring AI application scans public HTTPS Git repositories and
+provides an MCP tool for reading the resulting graph. Building it requires
+Java 25 and Maven; running it locally also requires a Fuseki `codegraph` dataset.
+
+The application lives in `ontology-app/`. Its Java packages separate the REST
+API (`api`), repository scanning (`scan`), RDF/Fuseki access (`graph`),
+MCP tools (`mcp`), and repository chat (`chat`).
+
+`task build` runs the tests and packages the application locally into
+`ontology-app/target/`. `task up` runs this build first, then builds and starts the
+containers, waits for Fuseki and the API to be ready, and exposes the API and
+MCP server at `http://localhost:8080`. The Docker image only copies the
+resulting JAR into a non-root Java 25 distroless runtime; it does not run Maven
+or include a shell. The container connects to
+`http://fuseki:3030/codegraph`. Run `task up` again after changing the Java
+source to rebuild the JAR and image.
+
+The container health check probes `http://127.0.0.1:8080/v3/api-docs` from
+inside the container; loopback refers to that container, not the host. It uses
+`SERVER_PORT` when set. Set `HEALTHCHECK_URL` in the container environment to
+override the full probe URL for a different bind address, context path, or
+HTTPS setup. This probe checks the HTTP API documentation endpoint, not
+Fuseki or the LLM backend.
+
+To run it locally for development instead, stop the Compose `ontology-app`
+service, start Fuseki, and run:
+
+```sh
+docker compose stop ontology-app
+docker compose up -d --wait fuseki
+mvn -f ontology-app/pom.xml spring-boot:run
+```
+
+When run locally, it binds to `127.0.0.1:8080` and connects to
+`http://localhost:3030/codegraph`. Set `FUSEKI_DATASET_URL` to use another
+dataset. Submit a scan using the repository's HTTPS clone URL:
+
+The OpenAPI JSON is available at http://localhost:8080/v3/api-docs, and
+Swagger UI at http://localhost:8080/swagger-ui/index.html.
+
+```sh
+curl --fail-with-body http://localhost:8080/api/scans \
+  -H 'Content-Type: application/json' \
+  -d '{"repositoryUrl":"https://github.com/OWNER/REPOSITORY.git"}'
+```
+
+The request runs synchronously. The response includes the cloned HEAD commit,
+named graph URI, declaration counts, and `omittedRelationships`, the number
+of examined inheritance references or method calls that could not be linked
+to a unique declaration in the scan. Clone, parse, and Fuseki errors fail the
+request. The existing graph is only replaced after the clone and all source
+files have been parsed successfully.
+
+The graph URI is derived from the HTTPS URL. Re-scanning the **same URL**
+replaces that graph, including removing stale triples; other repository graphs
+and the ontology in the default graph are untouched. Different URL spellings
+(such as with or without `.git`) produce separate graphs. A repository with no
+Java files produces an empty repository graph, replacing any previous scan for
+that URL. Concurrent scans of the same URL can finish out of order.
+
+The vocabulary and instance namespaces now use `https://fusadora.org/`.
+Graphs created with the former `https://example.org/` namespace are not
+automatically migrated or removed: even a scan of the same repository creates
+a new graph URI. Re-scan repositories and load the updated ontology as needed;
+the old graphs and ontology triples remain until explicitly migrated or removed.
+The MCP tool queries the new vocabulary only.
+
+The scanner models files, packages, declared classes, interfaces, other types,
+methods and fields using `ontologies/java-source.ttl`. It records resolvable
+inheritance and calls to uniquely identified methods declared within the
+repository. It does not build the project, fetch Java dependencies, scan Git
+submodules or resolve every Java construct; external, unresolved, or ambiguous
+targets are omitted. Constructors, runtime dispatch, and calls outside method
+bodies are not modeled. Overloads have distinct signatures; signatures use
+the parameter type spelling in the source.
+
+The MCP server uses SSE at `http://localhost:8080/sse` (messages are sent to
+`/mcp/message`). Configure an MCP client that supports the HTTP/SSE transport
+to connect to that URL. Its initial `listJavaTypes` tool accepts an integer
+`limit` from 1 to 100 and returns each type's graph, qualified name and kind.
+The `listRepositoryTypes` and `describeJavaType` tools query a specific graph
+and return up to 100 types or facts.
+The MCP Inspector at http://localhost:6274 is configured to connect over SSE
+to `http://ontology-app:8080/sse` inside the Compose network. Use its UI to
+connect, list tools, and call `listJavaTypes`. The preconfigured server list
+is read-only; Inspector credentials and other state are not persisted when the
+container is recreated. The Inspector is a local developer tool; do not expose
+it to untrusted networks or users.
+
+For example, the same data can be queried directly in Fuseki:
+
+```sparql
+PREFIX java: <https://fusadora.org/kg-ontology-lab/java#>
+SELECT ?graph ?name WHERE {
+  GRAPH ?graph {
+    ?file java:declaresType ?type .
+    ?type java:qualifiedName ?name .
+  }
+}
+ORDER BY ?graph ?name
+```
+
+### Chat with a scanned repository
+
+Open http://localhost:8080/chat/index.html and paste the `graph` URI returned by a scan.
+The page keeps the conversation in memory for follow-up questions; refreshing
+or selecting **New chat** clears it. The graph is fixed until a new chat is
+started. Only the latest 20 messages are sent as context.
+
+Chat uses the OpenAI-compatible chat completions API, including function
+calling. In Compose it connects to Docker Model Runner, which must be enabled
+in Docker Desktop. Configure a different compatible backend using:
+
+| Environment variable | Purpose | Default |
+| --- | --- | --- |
+| `LLM_BASE_URL` | Server root | `http://localhost:11434` locally; `http://model-runner.docker.internal` in Compose |
+| `LLM_COMPLETIONS_PATH` | Chat completions path appended to the root | `/v1/chat/completions` locally; `/engines/v1/chat/completions` in Compose |
+| `LLM_MODEL` | Model name | `llama3.2:3b` locally; `ai/llama3.2:3B-Q4_K_M` in Compose |
+| `LLM_API_KEY` | Bearer API key | `ollama` locally; `model-runner` in Compose (both placeholders) |
+
+For example, OpenAI uses `LLM_BASE_URL=https://api.openai.com`,
+`LLM_COMPLETIONS_PATH=/v1/chat/completions`, and requires an appropriate
+`LLM_MODEL` and `LLM_API_KEY`. Set variables in the shell or
+the local `.env` file for Compose; do not commit credentials. The selected
+model and provider must support OpenAI-compatible tool calls. Model pulling is
+skipped when `LLM_BASE_URL` points to a different backend; provision its model
+separately. The former
+`OLLAMA_BASE_URL` and `OLLAMA_MODEL` settings are no longer used.
+
+Use the `graph` value returned by `POST /api/scans`:
+
+```sh
+curl --fail-with-body http://localhost:8080/api/chat \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "graph": "GRAPH_URI_FROM_SCAN",
+    "message": "What classes and methods are in this repository?",
+    "history": []
+  }'
+```
+
+The response is `{"answer":"..."}`. Chat is stateless: send previous
+`{"role":"user","content":"..."}` and `{"role":"assistant","content":"..."}`
+messages in `history` for follow-up questions. History is optional, capped at
+20 messages; each message is limited to 8,000 characters. Invalid requests
+return 400, an unknown repository graph returns 404, and a backend failure
+returns 502.
+
+For each request, the application connects to its own MCP SSE endpoint via
+loopback, retrieves up to 100 types, and lets the model call the
+repository-scoped MCP tools for more details. The graph is fixed by the API,
+not selected by the model. The MCP connection requires the application to be
+reachable on `127.0.0.1` at its configured server port. These tools expose
+indexed declarations and resolved relationships, not source text or runtime
+behavior; answers can be incomplete or incorrect, particularly for large
+repositories and small models. Verify important results against the source.
+Repository data and conversation history are sent to the configured LLM
+service; use a trusted endpoint. Do not send sensitive data to an untrusted
+model service.
+
+**Trust boundary:** The application and Fuseki are unauthenticated and are
+intended for local, trusted use only. The scanner accepts HTTPS URLs but does
+not verify that their hosts are public or block redirects to internal services.
+Do not expose the API to untrusted users or scan untrusted repositories in an
+environment with sensitive network access. The scanner does not execute
+repository code. Private repositories and credential-bearing URLs are not
+supported.
+
+## Local LLM API
+
+Docker Model Runner serves `ai/llama3.2:3B-Q4_K_M` after `task up` pulls it.
+On macOS it runs inference on the host and can use the Apple GPU. Containers
+can access its OpenAI-compatible API at
+`http://model-runner.docker.internal/engines/v1`. The API has no authentication;
+only connect trusted containers to the network.
+
+If host-side TCP access is enabled in Docker Desktop, for example on port
+12434, call the OpenAI-compatible chat endpoint from the host:
+
+```sh
+curl http://localhost:12434/engines/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"ai/llama3.2:3B-Q4_K_M","messages":[{"role":"user","content":"Hello!"}]}'
+```
+
+To use another compatible model, set `LLM_MODEL` in the shell or `.env` and
+run `task llm-pull`. The model must support tool calling for repository chat.
+Models are stored by Docker Model Runner, not in this Compose project's
+volumes. `task down` leaves them intact. `task clean` removes the currently
+configured model when using the default Model Runner endpoint, even if other
+applications use it. Models previously selected under other names are not
+removed; when using an external backend, model removal is skipped.
 
 ## Task Commands
-- `task up` - start the Docker Compose environment
-- `task seed` - load the initial governance graph into Neo4j
+- `task up` - start the services, wait until healthy, and download the default LLM if missing
+- `task build` - test and package the Java application locally
+- `task llm-pull` - download the configured model if missing when using the default Model Runner endpoint
 - `task down` - stop and remove containers and networks
-- `task clean` - remove containers, images, volumes, and generated Neo4j/Jupyter artifacts
+- `task clean` - remove containers, images, Fuseki data, and the configured Model Runner model
