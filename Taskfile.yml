@@ -4,10 +4,10 @@ dotenv: ['.env']
 
 tasks:
   up:
-    desc: Start the environment and make the default LLM available
+    desc: Build and start the native LLM and containerized services
     cmds:
       - task: build
-      - task: llm-pull
+      - task: llm-up
       - docker compose up -d --build --wait --wait-timeout 900
 
   build:
@@ -15,44 +15,35 @@ tasks:
     cmds:
       - mvn -B -f ontology-app/pom.xml package
 
-  llm-pull:
-    desc: Download the configured model when using the default Docker Model Runner
-    status:
-      - '[ "${LLM_BASE_URL:-http://model-runner.docker.internal}" != "http://model-runner.docker.internal" ] || docker model inspect "${LLM_MODEL:-ai/llama3.2:3B-Q4_K_M}" > /dev/null 2>&1'
+  llm-setup:
+    desc: Download and verify the native llama.cpp runtime and model
     cmds:
-      - docker model pull "${LLM_MODEL:-ai/llama3.2:3B-Q4_K_M}"
+      - sh scripts/llama.sh setup
+
+  llm-up:
+    desc: Start the project-managed native llama.cpp server
+    cmds:
+      - |
+        if [ "${LLM_BASE_URL:-http://host.docker.internal:18081}" = "http://host.docker.internal:18081" ]; then
+          sh scripts/llama.sh start
+        else
+          echo "Using external LLM backend; skipping local llama.cpp startup."
+        fi
+
+  llm-down:
+    desc: Stop the project-managed native llama.cpp server
+    cmds:
+      - sh scripts/llama.sh stop
 
   down:
     desc: Stop and remove the Docker Compose environment
     cmds:
       - docker compose down --remove-orphans
+      - task: llm-down
 
   clean:
-    desc: Remove containers, images, Fuseki data, and the configured Model Runner model
+    desc: Remove containers, Fuseki data, and the project-managed llama.cpp runtime and model
     cmds:
       - docker compose down --rmi all --volumes --remove-orphans
-      - |
-        if [ "${LLM_BASE_URL:-http://model-runner.docker.internal}" = "http://model-runner.docker.internal" ]; then
-          model="${LLM_MODEL:-ai/llama3.2:3B-Q4_K_M}"
-          case "$model" in
-            */*)
-              case "${model%%/*}" in
-                *.*|*:*|localhost) model_filter="$model" ;;
-                *) model_filter="docker.io/$model" ;;
-              esac
-              ;;
-            *) model_filter="docker.io/ai/$model" ;;
-          esac
-          case "${model_filter##*/}" in
-            *:*|*@*) ;;
-            *) model_filter="$model_filter:latest" ;;
-          esac
-          models=$(docker model list --quiet "$model_filter") || exit 1
-          if [ -n "$models" ]; then
-            docker model rm "$model"
-          else
-            printf 'Model %s is not installed; nothing to remove.\n' "$model"
-          fi
-        else
-          printf 'Skipping model removal for the configured external backend.\n'
-        fi
+      - task: llm-down
+      - rm -rf .llama

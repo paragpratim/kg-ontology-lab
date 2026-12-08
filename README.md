@@ -3,12 +3,14 @@
 Local Docker environment for experimenting with RDF using Apache Jena Fuseki, graph workflows, and local LLMs.
 
 ## Quick Start
-1. Install Java 25 and Maven, ensure Maven uses Java 25 (`mvn -version`), and
-   enable Docker Model Runner in Docker Desktop.
-2. Build the Java application and start the containers:
+1. On Apple Silicon macOS, install Java 25, Maven, [Task](https://taskfile.dev/),
+   and OrbStack (or another compatible Docker engine). Ensure Maven uses Java 25
+   (`mvn -version`) and the Docker engine is running.
+2. Build the Java application and start the native model server and containers:
    `task up`
-   This downloads `ai/llama3.2:3B-Q4_K_M` if it is missing and waits for the services.
-   The initial download requires internet access and several GB of disk space.
+   The first run downloads a pinned llama.cpp release and a roughly 770 MiB
+   Llama 3.2 1B quantized model, verifies their SHA-256 checksums, and waits
+   for the services. Downloads require internet access and free disk space.
 3. Open **Fuseki**: http://localhost:3030
 4. Open **Java application API**: http://localhost:8080/swagger-ui/index.html
 5. Open **MCP Inspector**: http://localhost:6274
@@ -162,23 +164,24 @@ or selecting **New chat** clears it. The graph is fixed until a new chat is
 started. Only the latest 20 messages are sent as context.
 
 Chat uses the OpenAI-compatible chat completions API, including function
-calling. In Compose it connects to Docker Model Runner, which must be enabled
-in Docker Desktop. Configure a different compatible backend using:
+calling. By default it connects to the project-managed native llama.cpp
+server. Configure a different compatible backend using:
 
 | Environment variable | Purpose | Default |
 | --- | --- | --- |
-| `LLM_BASE_URL` | Server root | `http://localhost:11434` locally; `http://model-runner.docker.internal` in Compose |
-| `LLM_COMPLETIONS_PATH` | Chat completions path appended to the root | `/v1/chat/completions` locally; `/engines/v1/chat/completions` in Compose |
-| `LLM_MODEL` | Model name | `llama3.2:3b` locally; `ai/llama3.2:3B-Q4_K_M` in Compose |
-| `LLM_API_KEY` | Bearer API key | `ollama` locally; `model-runner` in Compose (both placeholders) |
+| `LLM_BASE_URL` | Server root | `http://localhost:18081` locally; `http://host.docker.internal:18081` in Compose |
+| `LLM_COMPLETIONS_PATH` | Chat completions path appended to the root | `/v1/chat/completions` |
+| `LLM_MODEL` | Model name | `local-java` |
+| `LLM_API_KEY` | Bearer API key | `local` (placeholder; the native server does not require a key) |
 
 For example, OpenAI uses `LLM_BASE_URL=https://api.openai.com`,
 `LLM_COMPLETIONS_PATH=/v1/chat/completions`, and requires an appropriate
 `LLM_MODEL` and `LLM_API_KEY`. Set variables in the shell or
 the local `.env` file for Compose; do not commit credentials. The selected
-model and provider must support OpenAI-compatible tool calls. Model pulling is
-skipped when `LLM_BASE_URL` points to a different backend; provision its model
-separately. The former
+model and provider must support OpenAI-compatible tool calls. Native server setup
+and startup are skipped by `task up` when `LLM_BASE_URL` points to a different
+backend; provision that backend and its model separately. For a locally run
+Java app, start the native server with `task llm-up`. The former
 `OLLAMA_BASE_URL` and `OLLAMA_MODEL` settings are no longer used.
 
 Use the `graph` value returned by `POST /api/scans`:
@@ -222,32 +225,40 @@ supported.
 
 ## Local LLM API
 
-Docker Model Runner serves `ai/llama3.2:3B-Q4_K_M` after `task up` pulls it.
-On macOS it runs inference on the host and can use the Apple GPU. Containers
-can access its OpenAI-compatible API at
-`http://model-runner.docker.internal/engines/v1`. The API has no authentication;
-only connect trusted containers to the network.
+`task up` installs and starts llama.cpp natively on Apple Silicon macOS,
+using Metal and the pinned [Llama 3.2 1B Instruct Q4_K_M model](https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF)
+(subject to its license). It uses one
+inference slot, four CPU threads, and a 4096-token context to limit resource
+use. Inference still consumes CPU and unified memory; large prompts can
+exceed the context, and this small model can make mistakes or fail to call
+tools. Containers reach the loopback-bound server through OrbStack's
+`host.docker.internal`; other Docker engines must support host access to
+loopback services. The server is unauthenticated: local processes and
+containers with host access can use it, so run only trusted applications.
+Browser CORS access is restricted to same-origin requests and
+`http://host.docker.internal:18081`, which also permits the container's host
+header.
 
-If host-side TCP access is enabled in Docker Desktop, for example on port
-12434, call the OpenAI-compatible chat endpoint from the host:
+Call the OpenAI-compatible chat endpoint from the host:
 
 ```sh
-curl http://localhost:12434/engines/v1/chat/completions \
+curl http://localhost:18081/v1/chat/completions \
   -H 'Content-Type: application/json' \
-  -d '{"model":"ai/llama3.2:3B-Q4_K_M","messages":[{"role":"user","content":"Hello!"}]}'
+  -d '{"model":"local-java","messages":[{"role":"user","content":"Hello!"}]}'
 ```
 
-To use another compatible model, set `LLM_MODEL` in the shell or `.env` and
-run `task llm-pull`. The model must support tool calling for repository chat.
-Models are stored by Docker Model Runner, not in this Compose project's
-volumes. `task down` leaves them intact. `task clean` removes the currently
-configured model when using the default Model Runner endpoint, even if other
-applications use it. Models previously selected under other names are not
-removed; when using an external backend, model removal is skipped.
+The runtime, model, and logs live in the ignored `.llama/` project directory.
+`task down` stops the project-managed server and preserves those files.
+`task clean` stops it and removes that entire directory, Compose images and
+containers, and the Fuseki data volume. Other llama.cpp installations and
+external models are not removed. The next `task up` downloads the runtime and
+model again. To use a different model, configure a separate compatible backend
+with the variables above.
 
 ## Task Commands
-- `task up` - start the services, wait until healthy, and download the default LLM if missing
+- `task up` - build, set up and start the native LLM, and start the containers
 - `task build` - test and package the Java application locally
-- `task llm-pull` - download the configured model if missing when using the default Model Runner endpoint
-- `task down` - stop and remove containers and networks
-- `task clean` - remove containers, images, Fuseki data, and the configured Model Runner model
+- `task llm-setup` - download and verify the project-managed runtime and model
+- `task llm-up` / `task llm-down` - start / stop the project-managed server
+- `task down` - stop the server and remove containers and networks, preserving data
+- `task clean` - remove containers, images, **Fuseki data**, and the project-managed runtime, model, and logs
