@@ -8,8 +8,8 @@ Local Docker environment for experimenting with RDF using Apache Jena Fuseki, gr
    (`mvn -version`) and the Docker engine is running.
 2. Build the Java application and start the native model server and containers:
    `task up`
-   The first run downloads a pinned llama.cpp release and a roughly 770 MiB
-   Llama 3.2 1B quantized model, verifies their SHA-256 checksums, and waits
+   The first run downloads a pinned llama.cpp release and a roughly 2.5 GB
+   Qwen3 4B quantized model, verifies their SHA-256 checksums, and waits
    for the services. Downloads require internet access and free disk space.
 3. Open **Fuseki**: http://localhost:3030
 4. Open **Java application API**: http://localhost:8080/swagger-ui/index.html
@@ -228,7 +228,7 @@ supported.
 ## Local LLM API
 
 `task up` installs and starts llama.cpp natively on Apple Silicon macOS,
-using Metal and the pinned [Llama 3.2 1B Instruct Q4_K_M model](https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF)
+using Metal and the pinned [Qwen3 4B Instruct 2507 Q4_K_M model](https://huggingface.co/bartowski/Qwen_Qwen3-4B-Instruct-2507-GGUF)
 (subject to its license). It uses one
 inference slot, four CPU threads, and a 16,384-token context to limit resource
 use. Inference still consumes CPU and unified memory; large prompts can
@@ -250,6 +250,9 @@ curl http://localhost:18081/v1/chat/completions \
 ```
 
 The runtime, model, and logs live in the ignored `.llama/` project directory.
+The previously downloaded Llama 3.2 1B model remains there until removed.
+If a server is already running a different model, run `task llm-down` before
+starting the new one.
 `task down` stops the project-managed server and preserves those files.
 `task clean` stops it and removes that entire directory, Compose images and
 containers, and the Fuseki data volume. Other llama.cpp installations and

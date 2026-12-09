@@ -3,13 +3,13 @@ set -eu
 
 root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
 state="$root/.llama"
-model="$state/Llama-3.2-1B-Instruct-Q4_K_M.gguf"
+model="$state/Qwen_Qwen3-4B-Instruct-2507-Q4_K_M.gguf"
 binary="$state/llama-b13077/llama-server"
 archive="$state/llama-b13077-bin-macos-arm64.tar.gz"
 label="org.fusadora.kg-ontology-lab.llama.$(printf '%s' "$root" | shasum -a 256 | cut -c1-12)"
 port=18081
 binary_sha=c482ded2152632a99384d3e54e59fd961e4c70230b10ecad4bb4b2a5dc65d8a9
-model_sha=6f85a640a97cf2bf5b8e764087b1e83da0fdb51d7c9fab7d0fece9385611df83
+model_sha=2fde00ce69dd4899c70d020845e2638353015bba0fdf161b3eb965f2bca4464e
 
 checksum() {
   printf '%s  %s\n' "$2" "$1" | shasum -a 256 -c -
@@ -32,7 +32,7 @@ setup() {
   fi
   if [ ! -f "$model" ]; then
     curl --fail --location --retry 3 -o "$model.part" \
-      https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/067b946cf014b7c697f3654f621d577a3e3afd1c/Llama-3.2-1B-Instruct-Q4_K_M.gguf
+      https://huggingface.co/bartowski/Qwen_Qwen3-4B-Instruct-2507-GGUF/resolve/ae44f08e1392f39c0e474af10c3ff8355c8b6688/Qwen_Qwen3-4B-Instruct-2507-Q4_K_M.gguf
     checksum "$model.part" "$model_sha"
     mv "$model.part" "$model"
   else
@@ -47,6 +47,15 @@ start() {
       echo "The lab's llama.cpp service is registered but not healthy; see $state/server.log and server.err.log." >&2
       exit 1
     }
+    active_model=$(curl --fail --silent --show-error --max-time 2 "http://127.0.0.1:$port/props" |
+      plutil -extract model_path raw -o - -) || {
+      echo "Could not determine the running llama.cpp model." >&2
+      exit 1
+    }
+    if [ "$active_model" != "$model" ]; then
+      echo "The lab's llama.cpp server is running a different model. Run task llm-down, then retry." >&2
+      exit 1
+    fi
     return
   fi
   if lsof -nP -iTCP:"$port" -sTCP:LISTEN -t >/dev/null 2>&1; then
