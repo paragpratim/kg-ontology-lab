@@ -55,7 +55,7 @@ start() {
   fi
   launchctl submit -l "$label" -o "$state/server.log" -e "$state/server.err.log" -- \
     "$binary" --model "$model" --alias local-java --host 127.0.0.1 --port "$port" \
-    --jinja --ctx-size 4096 --parallel 1 --threads 4 --threads-batch 4 \
+    --jinja --ctx-size 16384 --parallel 1 --threads 4 --threads-batch 4 \
     --device MTL0 --gpu-layers all --cors-origins "http://host.docker.internal:$port"
   attempts=0
   while [ "$attempts" -lt 120 ]; do

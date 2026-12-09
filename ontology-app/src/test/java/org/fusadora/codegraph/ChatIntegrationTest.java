@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -37,6 +38,8 @@ class ChatIntegrationTest {
     private static final List<JsonNode> requests = new CopyOnWriteArrayList<>();
     private static final AtomicBoolean fail = new AtomicBoolean();
     private static final AtomicBoolean failTool = new AtomicBoolean();
+    private static final AtomicBoolean repeatTool = new AtomicBoolean();
+    private static final AtomicReference<String> backendError = new AtomicReference<>();
     private static final Dataset dataset = DatasetFactory.createTxnMem();
     private static final FusekiServer fuseki;
     private static final HttpServer llm;
@@ -60,10 +63,13 @@ class ChatIntegrationTest {
                 requests.add(request);
                 String body;
                 int status = 200;
-                if (fail.get()) {
+                if (backendError.get() != null) {
+                    status = 400;
+                    body = "{\"error\":{\"message\":\"" + backendError.get() + "\"}}";
+                } else if (fail.get()) {
                     status = 503;
                     body = "{\"error\":{\"message\":\"LLM unavailable\"}}";
-                } else if (requests.size() == 1) {
+                } else if (requests.size() == 1 || (repeatTool.get() && requests.size() == 2)) {
                     body = """
                             {"id":"chatcmpl-test","object":"chat.completion","created":1700000000,"model":"test",
                             "choices":[{"index":0,"finish_reason":"tool_calls",
@@ -124,6 +130,8 @@ class ChatIntegrationTest {
         requests.clear();
         fail.set(false);
         failTool.set(false);
+        repeatTool.set(false);
+        backendError.set(null);
     }
 
     @AfterAll
@@ -170,5 +178,28 @@ class ChatIntegrationTest {
         failTool.set(true);
         assertThat(http.postForEntity("/api/chat", Map.of("graph", GRAPH, "message", "Hi"), JsonNode.class)
                 .getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
+    }
+
+    @Test
+    void stopsRepeatedToolCallsAndRequestsAFinalAnswer() {
+        repeatTool.set(true);
+        var response = http.postForEntity("/api/chat",
+                Map.of("graph", GRAPH, "message", "What methods does Worker have?"), JsonNode.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().path("answer").asText()).contains("run()");
+        assertThat(requests).hasSize(3);
+        assertThat(requests.getLast().path("tools").isMissingNode()
+                || requests.getLast().path("tools").isNull()
+                || requests.getLast().path("tools").isEmpty()).isTrue();
+        assertThat(requests.getLast().toString()).contains("Answer using the information already provided");
+    }
+
+    @Test
+    void reportsContextOverflowWithActionableMessage() {
+        backendError.set("request exceeds the available context size");
+        var response = http.postForEntity("/api/chat",
+                Map.of("graph", GRAPH, "message", "Hi"), JsonNode.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
+        assertThat(response.getBody().path("error").asText()).contains("context", "new chat");
     }
 }

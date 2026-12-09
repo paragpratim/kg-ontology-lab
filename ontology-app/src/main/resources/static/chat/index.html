@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Repository Chat</title>
-  <link rel="stylesheet" href="chat.css">
-  <script src="chat.js" defer></script>
+  <link rel="stylesheet" href="chat.css?v=2">
+  <script src="chat.js?v=2" defer></script>
 </head>
 <body>
   <main>
@@ -19,11 +19,21 @@
     </header>
 
     <form id="chat-form">
+      <div class="repository scan">
+        <label for="repo-url">Scan a repository</label>
+        <div class="scan-row">
+          <input id="repo-url" type="url" autocomplete="off"
+                 placeholder="https://github.com/OWNER/REPOSITORY.git">
+          <button type="button" id="scan" class="secondary">Scan</button>
+        </div>
+        <p id="scan-status" role="status" aria-live="polite">Scanning is synchronous and may take a while. Public HTTPS repositories only.</p>
+      </div>
+
       <div class="repository">
         <label for="graph">Repository graph URI</label>
         <input id="graph" name="graph" type="text" required autocomplete="off"
                placeholder="Paste the graph URI from a scan">
-        <p>Use the <code>graph</code> returned by <code>POST /api/scans</code>.</p>
+        <p>Filled automatically after a scan, or paste an existing graph URI.</p>
       </div>
 
       <section class="conversation" aria-label="Conversation">

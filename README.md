@@ -158,7 +158,9 @@ ORDER BY ?graph ?name
 
 ### Chat with a scanned repository
 
-Open http://localhost:8080/chat/index.html and paste the `graph` URI returned by a scan.
+Open http://localhost:8080/chat/index.html, enter a public HTTPS repository URL and click **Scan**
+(the graph is filled in and a new chat starts), or paste an existing `graph` URI.
+Rescanning replaces that repository's graph.
 The page keeps the conversation in memory for follow-up questions; refreshing
 or selecting **New chat** clears it. The graph is fixed until a new chat is
 started. Only the latest 20 messages are sent as context.
@@ -204,8 +206,8 @@ return 400, an unknown repository graph returns 404, and a backend failure
 returns 502.
 
 For each request, the application connects to its own MCP SSE endpoint via
-loopback, retrieves up to 100 types, and lets the model call the
-repository-scoped MCP tools for more details. The graph is fixed by the API,
+loopback, retrieves up to 20 types, and allows up to two rounds of
+repository-scoped MCP tool calls before requesting a final answer. The graph is fixed by the API,
 not selected by the model. The MCP connection requires the application to be
 reachable on `127.0.0.1` at its configured server port. These tools expose
 indexed declarations and resolved relationships, not source text or runtime
@@ -228,7 +230,7 @@ supported.
 `task up` installs and starts llama.cpp natively on Apple Silicon macOS,
 using Metal and the pinned [Llama 3.2 1B Instruct Q4_K_M model](https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF)
 (subject to its license). It uses one
-inference slot, four CPU threads, and a 4096-token context to limit resource
+inference slot, four CPU threads, and a 16,384-token context to limit resource
 use. Inference still consumes CPU and unified memory; large prompts can
 exceed the context, and this small model can make mistakes or fail to call
 tools. Containers reach the loopback-bound server through OrbStack's

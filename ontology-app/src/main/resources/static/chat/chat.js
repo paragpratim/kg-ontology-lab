@@ -6,8 +6,12 @@ const empty = document.querySelector("#empty");
 const send = document.querySelector("#send");
 const newChat = document.querySelector("#new-chat");
 const status = document.querySelector("#status");
+const repoUrl = document.querySelector("#repo-url");
+const scan = document.querySelector("#scan");
+const scanStatus = document.querySelector("#scan-status");
 let history = [];
 let pending = false;
+let scanning = false;
 
 function showStatus(text, isError = false) {
   status.textContent = text;
@@ -32,13 +36,58 @@ function setPending(value) {
   message.disabled = value;
   send.disabled = value;
   newChat.disabled = value;
+  scan.disabled = value || scanning;
+  repoUrl.disabled = value || scanning;
 }
 
-newChat.addEventListener("click", () => {
+function resetChat() {
   history = [];
   messages.replaceChildren(empty);
   empty.hidden = false;
   message.value = "";
+}
+
+repoUrl.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    scan.click();
+  }
+});
+
+scan.addEventListener("click", async () => {
+  const url = repoUrl.value.trim();
+  if (!url || pending || scanning) {
+    if (!url) { scanStatus.textContent = "Enter a repository HTTPS URL."; scanStatus.classList.add("error"); }
+    return;
+  }
+  scanning = true;
+  scan.disabled = repoUrl.disabled = send.disabled = newChat.disabled = message.disabled = true;
+  scanStatus.classList.remove("error");
+  scanStatus.textContent = "Scanning...";
+  try {
+    const response = await fetch("/api/scans", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ repositoryUrl: url })
+    });
+    const body = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(body?.error || `Scan failed (HTTP ${response.status}).`);
+    if (typeof body?.graph !== "string") throw new Error("The scan API returned no graph URI.");
+    resetChat();
+    graph.value = body.graph;
+    scanStatus.textContent = "Scan complete. Ask a question about this repository.";
+  } catch (error) {
+    scanStatus.textContent = error instanceof Error ? error.message : "Scan failed.";
+    scanStatus.classList.add("error");
+  } finally {
+    scanning = false;
+    setPending(false);
+    message.focus();
+  }
+});
+
+newChat.addEventListener("click", () => {
+  resetChat();
   setPending(false);
   showStatus("");
   graph.focus();

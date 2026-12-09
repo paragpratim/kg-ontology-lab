@@ -54,6 +54,8 @@ input, textarea {
 textarea { resize: vertical; }
 input:focus, textarea:focus { outline: 2px solid #709bdd; outline-offset: 1px; }
 input:disabled, textarea:disabled { background: #f2f5f8; }
+.scan-row { display: flex; gap: 8px; }
+#scan-status.error { color: #a52e32; }
 .repository p, .composer-footer p { margin-top: 8px; font-size: .85rem; }
 
 button {
