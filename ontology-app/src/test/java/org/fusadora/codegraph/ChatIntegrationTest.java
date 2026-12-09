@@ -39,6 +39,7 @@ class ChatIntegrationTest {
     private static final AtomicBoolean fail = new AtomicBoolean();
     private static final AtomicBoolean failTool = new AtomicBoolean();
     private static final AtomicBoolean repeatTool = new AtomicBoolean();
+    private static final AtomicBoolean countTool = new AtomicBoolean();
     private static final AtomicReference<String> backendError = new AtomicReference<>();
     private static final Dataset dataset = DatasetFactory.createTxnMem();
     private static final FusekiServer fuseki;
@@ -48,6 +49,13 @@ class ChatIntegrationTest {
         try {
             seed(GRAPH, "example.Worker", "run()");
             seed(OTHER, "secret.Other", "hidden()");
+            Model model = dataset.getNamedModel(GRAPH);
+            for (int i = 0; i < 25; i++) {
+                var type = model.createResource(GRAPH + "/extra/" + i)
+                        .addProperty(RDF.type, Vocabulary.type(model, "Class"))
+                        .addProperty(Vocabulary.property(model, "qualifiedName"), "example.Z" + i);
+                model.getResource(GRAPH + "/file").addProperty(Vocabulary.property(model, "declaresType"), type);
+            }
             fuseki = FusekiServer.create().port(0).add("/codegraph", dataset, true).build();
             fuseki.start();
             llm = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -69,6 +77,20 @@ class ChatIntegrationTest {
                 } else if (fail.get()) {
                     status = 503;
                     body = "{\"error\":{\"message\":\"LLM unavailable\"}}";
+                } else if (countTool.get() && requests.size() == 1) {
+                    body = """
+                            {"id":"chatcmpl-test","object":"chat.completion","created":1700000000,"model":"test",
+                            "choices":[{"index":0,"finish_reason":"tool_calls",
+                            "message":{"role":"assistant","content":null,"tool_calls":[{"id":"call-1","type":"function","function":{
+                              "name":"countRepositoryTypes","arguments":"{}"
+                            }}]}}]}
+                            """;
+                } else if (countTool.get()) {
+                    body = """
+                            {"id":"chatcmpl-test","object":"chat.completion","created":1700000000,"model":"test",
+                            "choices":[{"index":0,"finish_reason":"stop",
+                            "message":{"role":"assistant","content":"There are 26 indexed classes."}}]}
+                            """;
                 } else if (requests.size() == 1 || (repeatTool.get() && requests.size() == 2)) {
                     body = """
                             {"id":"chatcmpl-test","object":"chat.completion","created":1700000000,"model":"test",
@@ -131,6 +153,7 @@ class ChatIntegrationTest {
         fail.set(false);
         failTool.set(false);
         repeatTool.set(false);
+        countTool.set(false);
         backendError.set(null);
     }
 
@@ -157,6 +180,20 @@ class ChatIntegrationTest {
         assertThat(initialRequest).doesNotContain("secret.Other", OTHER);
         assertThat(requests.getLast().toString()).contains("run()", "src/Worker.java");
         assertThat(requests.getLast().toString()).doesNotContain("hidden()", OTHER);
+    }
+
+    @Test
+    void suppliesAndRetrievesExactCountsBeyondTheInitialSample() {
+        countTool.set(true);
+        var response = http.postForEntity("/api/chat",
+                Map.of("graph", GRAPH, "message", "How many Java classes are there?"), JsonNode.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().path("answer").asText()).contains("26");
+        assertThat(requests).hasSize(2);
+        assertThat(requests.getFirst().toString()).contains("countRepositoryTypes", "classes", "26", "up to 20 types")
+                .doesNotContain("secret.Other", OTHER);
+        assertThat(requests.getLast().toString()).contains("classes", "26")
+                .doesNotContain("secret.Other", OTHER);
     }
 
     @Test

@@ -43,6 +43,36 @@ class FusekiIntegrationTest {
     }
 
     @Test
+    void countsAllDeclarationsByKindOnlyWithinTheSelectedGraph() throws Exception {
+        var dataset = DatasetFactory.createTxnMem();
+        FusekiServer server = FusekiServer.create().port(0).add("/codegraph", dataset, true).build();
+        server.start();
+        try {
+            FusekiStore store = new FusekiStore("http://127.0.0.1:" + server.getPort() + "/codegraph");
+            JavaSourceScanner scanner = new JavaSourceScanner();
+            Path file = root.resolve("Types.java");
+            StringBuilder source = new StringBuilder("interface Service {} record Data(int n) {} ");
+            for (int i = 0; i < 25; i++) {
+                source.append("class Type").append(i).append(" {} ");
+            }
+            Files.writeString(file, source);
+            store.replaceGraph("urn:repo:one", scanner.scan(root, "urn:repo:one", "one").model());
+            Files.writeString(file, "class Other {}");
+            store.replaceGraph("urn:repo:two", scanner.scan(root, "urn:repo:two", "two").model());
+            assertThat(store.countRepositoryTypes("urn:repo:one"))
+                    .isEqualTo(new FusekiStore.TypeCounts(25, 1, 1, 27));
+            assertThat(store.countRepositoryTypes("urn:repo:two"))
+                    .isEqualTo(new FusekiStore.TypeCounts(1, 0, 0, 1));
+            assertThat(store.countRepositoryTypes("urn:repo:empty"))
+                    .isEqualTo(new FusekiStore.TypeCounts(0, 0, 0, 0));
+            assertThat(store.listRepositoryTypes("urn:repo:one", 20)).hasSize(20);
+        } finally {
+            server.stop();
+            dataset.close();
+        }
+    }
+
+    @Test
     void rescanningReplacesOneGraphWithoutChangingAnother() throws Exception {
         var dataset = DatasetFactory.createTxnMem();
         FusekiServer server = FusekiServer.create().port(0).add("/codegraph", dataset, true).build();

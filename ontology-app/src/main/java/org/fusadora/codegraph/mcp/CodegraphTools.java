@@ -32,6 +32,12 @@ public class CodegraphTools {
         return store.listRepositoryTypes(graph, limit);
     }
 
+    @Tool(description = "Count all indexed Java class, interface and other type declarations in one repository graph. Classes exclude interfaces and other types.")
+    public FusekiStore.TypeCounts countRepositoryTypes(
+            @ToolParam(description = "Repository graph URI returned by the scan API") String graph) {
+        return store.countRepositoryTypes(graph);
+    }
+
     @Tool(description = "Find a Java type by its exact qualified name and list its file, methods, fields and resolved relationships.")
     public List<FusekiStore.TypeFact> describeJavaType(
             @ToolParam(description = "Repository graph URI returned by the scan API") String graph,

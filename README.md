@@ -135,7 +135,10 @@ The MCP server uses SSE at `http://localhost:8080/sse` (messages are sent to
 to connect to that URL. Its initial `listJavaTypes` tool accepts an integer
 `limit` from 1 to 100 and returns each type's graph, qualified name and kind.
 The `listRepositoryTypes` and `describeJavaType` tools query a specific graph
-and return up to 100 types or facts.
+and return up to 100 types or facts. `countRepositoryTypes` returns exact counts
+of indexed class, interface and other type declarations for that graph, without
+the list limit. Classes exclude interfaces and other types (such as records and
+enums in this ontology).
 The MCP Inspector at http://localhost:6274 is configured to connect over SSE
 to `http://ontology-app:8080/sse` inside the Compose network. Use its UI to
 connect, list tools, and call `listJavaTypes`. The preconfigured server list
@@ -164,6 +167,8 @@ Rescanning replaces that repository's graph.
 The page keeps the conversation in memory for follow-up questions; refreshing
 or selecting **New chat** clears it. The graph is fixed until a new chat is
 started. Only the latest 20 messages are sent as context.
+Chat receives the repository's complete declaration counts and a sample of
+up to 20 types; its type and fact lists are limited and are not the full source.
 
 Chat uses the OpenAI-compatible chat completions API, including function
 calling. By default it connects to the project-managed native llama.cpp

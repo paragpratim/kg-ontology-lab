@@ -87,6 +87,38 @@ public class FusekiStore {
         }
     }
 
+    public TypeCounts countRepositoryTypes(String graph) {
+        ParameterizedSparqlString query = new ParameterizedSparqlString("""
+                PREFIX java: <%s>
+                SELECT ?kind (COUNT(DISTINCT ?type) AS ?count) WHERE {
+                  GRAPH ?graph {
+                    ?file java:declaresType ?type .
+                    ?type a ?kind .
+                    VALUES ?kind { java:Class java:Interface java:Type }
+                  }
+                }
+                GROUP BY ?kind
+                """.formatted(Vocabulary.NS));
+        query.setIri("graph", graph);
+        long classes = 0;
+        long interfaces = 0;
+        long otherTypes = 0;
+        try (QueryExecution execution = QueryExecution.service(datasetUrl + "/query", query.toString())) {
+            ResultSet rows = execution.execSelect();
+            while (rows.hasNext()) {
+                QuerySolution row = rows.next();
+                long count = row.getLiteral("count").getLong();
+                switch (row.getResource("kind").getURI()) {
+                    case Vocabulary.NS + "Class" -> classes = count;
+                    case Vocabulary.NS + "Interface" -> interfaces = count;
+                    case Vocabulary.NS + "Type" -> otherTypes = count;
+                    default -> throw new IllegalStateException("Unexpected type kind in repository count");
+                }
+            }
+        }
+        return new TypeCounts(classes, interfaces, otherTypes, classes + interfaces + otherTypes);
+    }
+
     public List<TypeResult> listRepositoryTypes(String graph, int limit) {
         ParameterizedSparqlString query = new ParameterizedSparqlString("""
                 PREFIX java: <%s>
@@ -149,6 +181,9 @@ public class FusekiStore {
     }
 
     public record TypeResult(String repositoryGraph, String qualifiedName, String kind) {
+    }
+
+    public record TypeCounts(long classes, long interfaces, long otherTypes, long totalTypes) {
     }
 
     public record TypeFact(String typeUri, String path, String kind, String value) {

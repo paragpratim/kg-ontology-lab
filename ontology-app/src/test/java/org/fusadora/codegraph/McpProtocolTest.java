@@ -22,13 +22,18 @@ class McpProtocolTest {
     @Test
     void discoversAndInvokesToolOverSse() {
         when(store.listTypes(5)).thenReturn(List.of(new FusekiStore.TypeResult("urn:repo", "example.Worker", "Class")));
+        when(store.countRepositoryTypes("urn:repo")).thenReturn(new FusekiStore.TypeCounts(25, 2, 1, 28));
         try (var connection = new McpSseConnection("http://127.0.0.1:" + port)) {
             var client = connection.client();
             client.initialize();
-            assertThat(client.listTools().tools()).extracting(McpSchema.Tool::name).contains("listJavaTypes");
+            assertThat(client.listTools().tools()).extracting(McpSchema.Tool::name)
+                    .contains("listJavaTypes", "countRepositoryTypes");
             var result = client.callTool(new McpSchema.CallToolRequest("listJavaTypes", Map.of("limit", 5)));
             assertThat(result.isError()).isFalse();
             assertThat(result.content().toString()).contains("example.Worker", "urn:repo");
+            var counts = client.callTool(new McpSchema.CallToolRequest("countRepositoryTypes", Map.of("graph", "urn:repo")));
+            assertThat(counts.isError()).isFalse();
+            assertThat(counts.content().toString()).contains("25", "28");
         }
     }
 }
