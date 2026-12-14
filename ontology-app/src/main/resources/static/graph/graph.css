@@ -1,0 +1,21 @@
+main { max-width: 1300px; }
+select { display: block; width: 100%; padding: 10px 12px; margin-bottom: 16px; font: inherit; }
+#load { margin-top: 12px; }
+.graph-controls { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.graph-controls span, .hint, .detail { font-size: .9rem; }
+.hint { margin: 12px 0; }
+.canvas { height: 65vh; min-height: 350px; overflow: auto; background: #f7f9fc; border: 1px solid #dce4ef; border-radius: 7px; }
+.canvas svg { display: block; }
+.edge { stroke: #8293a9; stroke-width: 1.5; fill: none; }
+.edge-label { font-size: 11px; fill: #526179; paint-order: stroke; stroke: #f7f9fc; stroke-width: 4px; stroke-linejoin: round; }
+.node { cursor: pointer; }
+.node circle { fill: #dceaff; stroke: #285db0; stroke-width: 2; }
+.node.literal circle { fill: #e5f4e8; stroke: #458257; }
+.node.blank circle { fill: #f5e9d9; stroke: #a26d2e; }
+.node text { font-size: 12px; fill: #17233a; text-anchor: middle; paint-order: stroke; stroke: #f7f9fc; stroke-width: 3px; stroke-linejoin: round; }
+.node:focus circle { stroke-width: 4; }
+.detail { margin: 12px 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+summary { cursor: pointer; font-weight: 600; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: .85rem; }
+th, td { padding: 8px; text-align: left; vertical-align: top; border-bottom: 1px solid #e5ebf2; overflow-wrap: anywhere; max-width: 400px; }

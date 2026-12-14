@@ -15,6 +15,7 @@ Local Docker environment for experimenting with RDF using Apache Jena Fuseki, gr
 4. Open **Java application API**: http://localhost:8080/swagger-ui/index.html
 5. Open **MCP Inspector**: http://localhost:6274
 6. Open **Repository Chat**: http://localhost:8080/chat/index.html
+7. Open **RDF Graph Explorer**: http://localhost:8080/graph/index.html
 
 ## Java source ontology
 
@@ -51,6 +52,18 @@ repository data in named graphs; it does not load the ontology itself. Fuseki da
 `task clean` removes its volume. The host port is bound to loopback. Dataset
 queries and updates are unauthenticated, so only connect trusted containers to
 the Compose network and do not expose this lab configuration publicly.
+
+### Visualize a scanned graph
+
+Open the [graph explorer](http://localhost:8080/graph/index.html), select a
+scanned repository (or paste its graph URI), and choose **Show graph**. Arrows
+show RDF predicates from subject to object. Click a node to see its full value,
+use the zoom buttons and scrollbars to navigate, or expand the triples table.
+The read-only view loads at most 80 triples at a time; use Previous and Next
+to browse further pages. A page may not show all relationships of a node, and
+the view is not a visualization of the separate ontology in the default graph.
+The repository selector lists up to 200 repositories; a graph URI can also be
+entered manually. Graphs are read from Fuseki and rendered locally in the browser.
 
 ## Java scanner and MCP server
 

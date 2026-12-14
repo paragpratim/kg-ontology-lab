@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.List;
+import java.util.stream.IntStream;
 
 import org.fusadora.codegraph.graph.FusekiStore;
 import org.fusadora.codegraph.scan.ScanService;
@@ -59,6 +60,42 @@ class ApplicationTest {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Repository chat")));
         mvc.perform(get("/chat/chat.js")).andExpect(status().isOk());
         mvc.perform(get("/chat/chat.css")).andExpect(status().isOk());
+    }
+
+    @Test
+    void exposesReadOnlyGraphPagesAndValidatesInput() throws Exception {
+        String graph = "https://fusadora.org/kg-ontology-lab/instance/repository/" + "a".repeat(64);
+        when(store.listRepositories(201)).thenReturn(List.of(new FusekiStore.RepositoryResult(graph, "demo")));
+        when(store.repositoryExists(graph)).thenReturn(true);
+        var term = new FusekiStore.GraphTerm("uri", graph, null, null);
+        when(store.repositoryTriples(graph, 81, 0)).thenReturn(List.of(
+                new FusekiStore.GraphTriple(term, "urn:predicate", new FusekiStore.GraphTerm("literal", "hello", "en", null))));
+        mvc.perform(get("/api/graph/repositories")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.repositories[0].name").value("demo"));
+        mvc.perform(get("/api/graph").param("graph", graph)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.triples[0].object.language").value("en"))
+                .andExpect(jsonPath("$.hasMore").value(false));
+        mvc.perform(get("/api/graph").param("graph", "invalid")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/graph").param("graph", graph).param("offset", "-1")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/graph").param("graph", "https://fusadora.org/kg-ontology-lab/instance/repository/" + "b".repeat(64)))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/graph/index.html")).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("RDF graph explorer")));
+    }
+
+    @Test
+    void graphPageSignalsMoreResultsAndLimitsTheResponse() throws Exception {
+        String graph = "https://fusadora.org/kg-ontology-lab/instance/repository/" + "a".repeat(64);
+        var term = new FusekiStore.GraphTerm("uri", graph, null, null);
+        var triples = IntStream.range(0, 81)
+                .mapToObj(i -> new FusekiStore.GraphTriple(term, "urn:p:" + i, term)).toList();
+        when(store.repositoryExists(graph)).thenReturn(true);
+        when(store.repositoryTriples(graph, 81, 80)).thenReturn(triples);
+        mvc.perform(get("/api/graph").param("graph", graph).param("offset", "80"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.offset").value(80))
+                .andExpect(jsonPath("$.triples.length()").value(80))
+                .andExpect(jsonPath("$.hasMore").value(true));
+        verify(store).graphLabels(graph, triples.subList(0, 80));
     }
 
     @Test

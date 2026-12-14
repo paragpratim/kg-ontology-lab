@@ -8,11 +8,53 @@ import java.nio.file.Path;
 import org.apache.jena.fuseki.main.FusekiServer;
 import org.apache.jena.query.DatasetFactory;
 import org.fusadora.codegraph.graph.FusekiStore;
+import org.fusadora.codegraph.graph.Vocabulary;
+import org.apache.jena.rdf.model.ModelFactory;
+import org.apache.jena.vocabulary.RDF;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class FusekiIntegrationTest {
     @TempDir Path root;
+
+    @Test
+    void listsRepositoriesAndReadsBoundedRdfPagesFromOnlyTheSelectedGraph() {
+        var dataset = DatasetFactory.createTxnMem();
+        FusekiServer server = FusekiServer.create().port(0).add("/codegraph", dataset, true).build();
+        server.start();
+        try {
+            var store = new FusekiStore("http://127.0.0.1:" + server.getPort() + "/codegraph");
+            var model = ModelFactory.createDefaultModel();
+            var repository = model.createResource("urn:repo:one");
+            repository.addProperty(RDF.type, Vocabulary.type(model, "Repository"))
+                    .addProperty(Vocabulary.property(model, "name"), "demo")
+                    .addProperty(model.createProperty("urn:language"), model.createLiteral("Hello", "en"));
+            for (int i = 0; i < 85; i++) {
+                repository.addProperty(model.createProperty("urn:property:" + i), "value" + i);
+                var resource = model.createResource("urn:node:" + "a".repeat(150) + i);
+                resource.addProperty(Vocabulary.property(model, "name"), "node" + i);
+            }
+            store.replaceGraph("urn:repo:one", model);
+            var other = ModelFactory.createDefaultModel();
+            other.createResource("urn:repo:two").addProperty(RDF.type, Vocabulary.type(other, "Repository"))
+                    .addProperty(Vocabulary.property(other, "name"), "other");
+            store.replaceGraph("urn:repo:two", other);
+            assertThat(store.listRepositories(10)).extracting(FusekiStore.RepositoryResult::name)
+                    .containsExactly("demo", "other");
+            var first = store.repositoryTriples("urn:repo:one", 81, 0);
+            var rest = store.repositoryTriples("urn:repo:one", 81, 81);
+            assertThat(first).hasSize(81);
+            assertThat(rest).hasSize(81);
+            assertThat(first).noneMatch(triple -> triple.subject().value().equals("urn:repo:two"));
+            var nodes = store.repositoryTriples("urn:repo:one", 200, 0);
+            assertThat(nodes).anyMatch(triple -> triple.object().type().equals("literal")
+                    && "en".equals(triple.object().language()) && "Hello".equals(triple.object().value()));
+            assertThat(store.graphLabels("urn:repo:one", nodes)).hasSize(86).containsEntry("urn:repo:one", "demo");
+        } finally {
+            server.stop();
+            dataset.close();
+        }
+    }
 
     @Test
     void describesDeclaredMembersAndResolvedRelationships() throws Exception {
